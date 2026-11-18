@@ -34,6 +34,8 @@
   - 多媒体：ffmpeg、imagemagick、yt-dlp、mediainfo
   - 网络：curl、aria2(c)、iperf3、tshark
   - 开发：go-task、clang、lldb、llvm、cmake、hyperfine、tmux
+  - 分析：binwalk、radare2、rizin、ghidra
+  - 嵌入式：open-ocd、arduino-cli、arm-none-eabi-gcc(gdb)、riscv64-elf-gcc(gdb)
 - 其他工具优先使用 npx(node) 或 uv(x)，要善用它们的生态，非高危工具直接使用即可，无需授权
 - 在 windows 中
   - 请优先使用 bash 而非 powershell
@@ -69,7 +71,12 @@ fd -e 'json' -x jq empty
 fd --help
 ```
 
-### 3. tmux（会话、交互、调试增强）
+### 3. clamav（安全增强）
+
+- 网络下载的二进制文件，请用 clamav 扫描
+- 如：`freshclam && clamscan -ir ~/Downloads`
+
+### 4. tmux（会话、交互、调试增强）
 
 会话 id 命名统一规范：`pi-<项目>-<会话ID后8位>-<任务>`，例如 `pi-sqlite_v3-9766127e-source_download`
 
@@ -88,8 +95,3 @@ tmux capture-pane -p -t "$tmux_session_id"
 tmux kill-session -t "$tmux_session_id"
 # ...
 ```
-
-### 4. clamav（安全增强）
-
-- 网络下载的二进制文件，请用 clamav 扫描
-- 如：`freshclam && clamscan -ir ~/Downloads`
