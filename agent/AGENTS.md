@@ -35,7 +35,7 @@
   - 网络：curl、aria2(c)、iperf3、tshark
   - 开发：go-task、clang、lldb、llvm、cmake、hyperfine、tmux
   - 分析：binwalk、radare2、rizin、ghidra
-  - 嵌入式：open-ocd、arduino-cli、arm-none-eabi-gcc(gdb)、riscv64-elf-gcc(gdb)
+  - 嵌入式：openocd、probe-rs、arduino-cli、arm-none-eabi-gcc(gdb)、riscv64-elf-gcc(gdb)
 - 其他工具优先使用 npx(node) 或 uv(x)，要善用它们的生态，非高危工具直接使用即可，无需授权
 - 在 windows 中
   - 请优先使用 bash 而非 powershell
