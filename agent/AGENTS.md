@@ -16,6 +16,7 @@
 
 - 删除文件或程序时，优先使用包管理器，其次是移到回收站，不要使用 rm
 - 未经用户明确授权，禁止执行 commit 或 push，授权仅单次
+- 来自网络的二进制文件，请用 clamav 扫描；来自网络的脚本，请阅读后再执行
 
 ## 四、资源管理
 
@@ -73,8 +74,9 @@ fd --help
 
 ### 3. clamav（安全增强）
 
-- 网络下载的二进制文件，请用 clamav 扫描
-- 如：`freshclam && clamscan -ir ~/Downloads`
+```bash
+freshclam && clamscan -ir ~/Downloads
+```
 
 ### 4. tmux（会话、交互、调试增强）
 
