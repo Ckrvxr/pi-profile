@@ -60,6 +60,7 @@
     "magpie/codex/gpt-6.2-sol",
     "magpie/codex/gpt-6.2-astra",
     "magpie/codex/gpt-6.1-terra",
-    "magpie/codex/gpt-6-luna"
+    "magpie/codex/gpt-6-luna",
+    "magpie/opencode-go/glm-5.3-flash"
   ]
 }
