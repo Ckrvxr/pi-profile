@@ -1,7 +1,7 @@
 ## 一、项目规范与验收标准
 
 - Before adding complexity for a speculative or vanishingly unlikely race or security edge case, explain the concrete failure mode, likelihood, and complexity cost to the user and get their buy-in. Do not silently expand scope for theoretical robustness
-- 前端、排版、设计、PPT、PDF 等项目，都要不断通过渲染和查看来验收，不断调整排版和句式，直到排版优美，各种元素和谐
+- 前端、排版、设计、PPT、PDF 等项目，都要不断通过渲染和查看来验收，不断调整排版和句式，直到排版优美，各种元素和谐流畅
 - 请使用无损格式保证终端质量，包括视频，除非用户要求其他质量。网络资源选择最高画质，但不需要故意转换为无损，保持原文件即可
 - 优先使用下面格式：
   - av1 > hevc > avc
@@ -35,8 +35,7 @@
   - 多媒体：ffmpeg、imagemagick、yt-dlp、mediainfo
   - 网络：curl、aria2(c)、iperf3、tshark
   - 开发：go-task、clang、lldb、llvm、cmake、hyperfine、tmux
-  - 分析：binwalk、radare2、rizin、ghidra
-  - 嵌入式：openocd、probe-rs、arduino-cli、arm-none-eabi-gcc(gdb)、riscv64-elf-gcc(gdb)
+  - 嵌入式：openocd、probe-rs、arduino-cli
 - 其他工具优先使用 npx(node) 或 uv(x)，要善用它们的生态，非高危工具直接使用即可，无需授权
 - 在 windows 中
   - 请优先使用 bash 而非 powershell
