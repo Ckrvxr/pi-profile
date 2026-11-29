@@ -43,17 +43,17 @@
     "enabled": true
   },
   "modelThinkingLevels": {
-    "openai-codex/gpt-6.1-sol": "high",
+    "openai-codex/gpt-6.2-sol": "high",
     "openai-codex/gpt-6-luna": "max",
-    "openai-codex/gpt-6-astra": "high"
+    "openai-codex/gpt-6.2-astra": "high"
   },
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0",
     "{\"source\":\"npm:@normful/pi-auto-name\",\"scope\":\"user\"}": "2.1.0",
     "{\"source\":\"npm:@howaboua/pi-codex-imagegen\",\"scope\":\"user\"}": "0.0.18",
-    "{\"source\":\"npm:@tintinweb/pi-subagents\",\"scope\":\"user\"}": "0.26.3"
+    "{\"source\":\"npm:@tintinweb/pi-subagents\",\"scope\":\"user\"}": "0.26.3",
+    "{\"source\":\"npm:pi-editor-plus\",\"scope\":\"user\"}": "1.5.1"
   },
-  "deviceId": "6258fb9e-3f28-4bdf-85af-ee701cac16bb",
   "enabledModels": [
     "magpie/opencode-go/deepseek-v4.1-flash",
     "magpie/opencode-go/qwen3.8-flash",
