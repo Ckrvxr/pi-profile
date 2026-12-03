@@ -11,6 +11,8 @@
 !/agent/settings.json
 !/agent/models-store.json
 !/agent/zentui.json
+!/agent/pi-auto-name.json
+!/agent/subagents.json
 !/agent/mcp.json
 !/agent/extensions/
 
