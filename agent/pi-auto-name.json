@@ -1,0 +1,24 @@
+{
+  "enabled": true,
+  "language": "zh-CN",
+  "namingModel": "magpie/opencode-go/deepseek-v4.1-flash",
+  "namingStyle": "natural",
+  "namingCase": "title",
+  "namingContextDepth": "full-conversation",
+  "initialRenameTrigger": "first-input",
+  "reRenameEveryNTurns": 1,
+  "replaceExistingName": "always",
+  "respectExternalRenames": true,
+  "sessionNameMaxLength": 20,
+  "windowNameMaxLength": 20,
+  "skipSessionNameDedup": false,
+  "surfaces": {
+    "renamePiSession": true,
+    "renameHerdrPane": true,
+    "renameHerdrTab": true,
+    "renameTmuxWindow": true,
+    "renameZellijPane": true,
+    "renameZellijTab": true
+  },
+  "namingInstructions": "硬性校验：两行都必须 ≤ 20 个 Unicode 字符。按字符逐个计数，拉丁字母与数字每个都算 1 个字符（例：`PNG 批量转 WebP` 是 12 个字符）。先用「主题｜对象」的极短中文短语，不要放品牌名、工具名或英文缩写；无法压到 20 个字符以内时，直接删去修饰语，只保留核心对象。"
+}
