@@ -23,7 +23,7 @@
  *                 not available under tmux, whose mouse protocol maps the
  *                 middle button to right-click paste
  *   release       the caret ends up at the far edge of a dragged selection
- *   while a selection is up: a printable key, Backspace, or Delete replaces it
+ *   while a selection is up: typing, pasting, Backspace, or Delete replaces it
  *
  * Deliberate deviations from micro: word bounds follow Intl.Segmenter, so
  * 中文分词 selects 中文 instead of the whole run micro's unicode letter scan
@@ -49,7 +49,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { CustomEditor } from "@earendil-works/pi-coding-agent";
+import { copyToClipboard, CustomEditor } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { CURSOR_MARKER, renderFakeCursor, sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
 import type { EditorComponent, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
@@ -63,7 +63,10 @@ type EditorInternals = {
 	paddingX?: number;
 	scrollOffset?: number;
 	renderedVisibleLineCount?: number;
+	tui?: { terminal: { rows: number } };
 	buildVisualLineMap?: (width: number) => VisualRow[];
+	layoutText?: (width: number) => { hasCursor: boolean; cursorPos?: number }[];
+	segment?: (text: string, mode: "grapheme") => Iterable<{ segment: string }>;
 };
 
 const WORD_CHAR = /[\p{L}\p{N}_]/u;
@@ -75,8 +78,6 @@ const WORD_CHAR = /[\p{L}\p{N}_]/u;
 const JOINER_CHAR = /[\-+/\\~_.]/u;
 /** Same window pi uses for DOUBLE_CLICK_INTERVAL_MS, so the gesture feels native. */
 const CLICK_WINDOW_MS = 500;
-/** A collapsed paste marker counts as one grapheme to pi, so it must here too. */
-const PASTE_MARKER_SCAN = /\[paste #\d+( (\+\d+ lines|\d+ chars))?\]/g;
 const BACKSPACE = "\x7f";
 const DELETE = "\x1b[3~";
 const LEFT = "\x1b[D";
@@ -93,20 +94,9 @@ const graphemeSegmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
  */
 const wordSegmenter = new Intl.Segmenter("zh", { granularity: "word" });
 
-/** Pi's own grapheme units, so a collapsed paste marker stays a single unit. */
+/** Fallback for editors without Pi's marker-aware segmenter. */
 function units(text: string): string[] {
-	const out: string[] = [];
-	const pushGraphemes = (part: string) => {
-		for (const g of graphemeSegmenter.segment(part)) out.push(g.segment);
-	};
-	let index = 0;
-	for (const match of text.matchAll(PASTE_MARKER_SCAN)) {
-		pushGraphemes(text.slice(index, match.index));
-		out.push(match[0]);
-		index = match.index + match[0].length;
-	}
-	pushGraphemes(text.slice(index));
-	return out;
+	return Array.from(graphemeSegmenter.segment(text), (part) => part.segment);
 }
 
 function cmp(a: Point, b: Point): number {
@@ -117,7 +107,7 @@ const rangeBetween = (a: Point, b: Point): Selection =>
 	cmp(a, b) <= 0 ? { start: a, end: b } : { start: b, end: a };
 
 /** Word bounds around a column, in the string indices the editor uses for its caret. */
-function wordRange(line: string, col: number): { start: number; end: number } | undefined {
+function wordRange(line: string, col: number, segment: (text: string) => string[] = units): { start: number; end: number } | undefined {
 	const wordAt = (index: number) => {
 		if (index < 0 || index >= line.length) return undefined;
 		for (const seg of wordSegmenter.segment(line)) {
@@ -161,19 +151,19 @@ function wordRange(line: string, col: number): { start: number; end: number } | 
 
 	// micro: double-clicking a non-word character selects exactly that character.
 	if (col >= line.length) return undefined;
-	const at = units(line.slice(col));
+	const at = segment(line.slice(col));
 	const first = at[0];
 	if (first && !WORD_CHAR.test(first)) return { start: col, end: col + first.length };
 	return undefined;
 }
 
-function wordStart(line: string, col: number): number {
+function wordStart(line: string, col: number, segment: (text: string) => string[]): number {
 	const anchor = col > 0 && !WORD_CHAR.test(line[col] ?? "") ? col - 1 : col;
-	return wordRange(line, anchor)?.start ?? col;
+	return wordRange(line, anchor, segment)?.start ?? col;
 }
 
-function wordEnd(line: string, col: number): number {
-	return wordRange(line, col)?.end ?? col;
+function wordEnd(line: string, col: number, segment: (text: string) => string[]): number {
+	return wordRange(line, col, segment)?.end ?? col;
 }
 
 /** Reverse video across a cell range, leaving the surrounding styling alone. */
@@ -205,15 +195,14 @@ function readClipboard(): string {
 		if (process.platform === "darwin") {
 			text = spawnSync("pbpaste", { encoding: "utf8" }).stdout ?? "";
 		} else if (process.platform === "win32") {
-			const r = spawnSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard"], { encoding: "utf8" });
+			const r = spawnSync("powershell", ["-NoProfile", "-Command", "[Console]::Out.Write((Get-Clipboard -Raw))"], { encoding: "utf8" });
 			text = r.status === 0 ? (r.stdout ?? "") : "";
 		} else {
 			let r = spawnSync("wl-paste", ["-n"], { encoding: "utf8" });
 			if (r.status !== 0) r = spawnSync("xclip", ["-o", "-selection", "clipboard"], { encoding: "utf8" });
 			text = r.status === 0 ? (r.stdout ?? "") : "";
 		}
-		// Clipboards usually append a newline nobody actually copied.
-		return text.replace(/\r?\n$/, "");
+		return text;
 	} catch {
 		return "";
 	}
@@ -243,6 +232,8 @@ function createMouseSelectEditor(
 	let dragPoint: Point | undefined;
 	let scrollTimer: ReturnType<typeof setInterval> | undefined;
 	let scrollEvent: TuiMouseEvent | undefined;
+	// A wheel-scrolled viewport stays independent of the editing cursor until input.
+	let wheelOffset: number | undefined;
 	const stopScrolling = () => {
 		if (scrollTimer) clearInterval(scrollTimer);
 		scrollTimer = undefined;
@@ -250,6 +241,10 @@ function createMouseSelectEditor(
 	};
 	let cache: { source: readonly string[]; selection: Selection; out: string[] } | undefined;
 	const internals = (): EditorInternals => (base as unknown) as EditorInternals;
+	const editorUnits = (text: string): string[] => {
+		const segment = internals().segment;
+		return segment ? Array.from(segment.call(base, text, "grapheme"), (part) => part.segment) : units(text);
+	};
 
 	const cursor = (): Point | undefined => (base as unknown as { getCursor?: () => Point }).getCursor?.();
 	const lines = (): string[] =>
@@ -294,7 +289,7 @@ function createMouseSelectEditor(
 		if (target <= 0) return { line: row.logicalLine, col: row.startCol };
 		let column = 0;
 		let offset = 0;
-		for (const unit of units(chunk)) {
+		for (const unit of editorUnits(chunk)) {
 			const next = column + visibleWidth(unit);
 			if (target < next) return { line: row.logicalLine, col: row.startCol + offset };
 			column = next;
@@ -326,17 +321,20 @@ function createMouseSelectEditor(
 
 	/** Walk the caret to a logical point with pi's own arrows, verifying the result. */
 	function gotoPoint(target: Point): boolean {
-		for (let guard = 0; guard < 500; guard++) {
+		const visited = new Set<string>();
+		for (;;) {
 			const here = cursor();
 			if (!here) return false;
 			const order = cmp(here, target);
 			if (order === 0) return true;
+			const position = `${here.line}:${here.col}`;
+			if (visited.has(position)) return false;
+			visited.add(position);
 			if (here.line < target.line) sendKeys(1, DOWN);
 			else if (here.line > target.line) sendKeys(1, UP);
 			else if (here.col < target.col) sendKeys(1, RIGHT);
 			else sendKeys(1, LEFT);
 		}
-		return false;
 	}
 
 	/**
@@ -349,7 +347,7 @@ function createMouseSelectEditor(
 		if (!sel || !isArmed()) return false;
 		const parts = selectionText(sel).split("\n");
 		let total = 0;
-		for (let i = 0; i < parts.length; i++) total += units(parts[i]).length + (i > 0 ? 1 : 0);
+		for (let i = 0; i < parts.length; i++) total += editorUnits(parts[i]).length + (i > 0 ? 1 : 0);
 		if (total <= 0) return false;
 		if (!gotoPoint(sel.end)) return false;
 		sendKeys(total, BACKSPACE);
@@ -363,7 +361,7 @@ function createMouseSelectEditor(
 		const line = all[at.line];
 		if (line === undefined) return undefined;
 		if (gestureMode === "word") {
-			const word = wordRange(line, at.col);
+			const word = wordRange(line, at.col, editorUnits);
 			return word ? { start: { line: at.line, col: word.start }, end: { line: at.line, col: word.end } } : undefined;
 		}
 		if (gestureMode === "line") {
@@ -385,11 +383,11 @@ function createMouseSelectEditor(
 		if (!origin) return;
 		if (cmp(current, origin.start) < 0) {
 			const line = lines()[current.line] ?? "";
-			const col = mode === "word" ? wordStart(line, current.col) : 0;
+			const col = mode === "word" ? wordStart(line, current.col, editorUnits) : 0;
 			selection = { start: { line: current.line, col }, end: origin.end };
 		} else if (cmp(current, origin.end) > 0) {
 			const line = lines()[current.line] ?? "";
-			const col = mode === "word" ? wordEnd(line, current.col) : line.length;
+			const col = mode === "word" ? wordEnd(line, current.col, editorUnits) : line.length;
 			selection = { start: origin.start, end: { line: current.line, col } };
 		} else {
 			selection = origin;
@@ -438,7 +436,12 @@ function createMouseSelectEditor(
 			gestureSelection = undefined;
 		} else {
 			gestureSelection = selectFor(mode, point);
-			if (gestureSelection) selection = gestureSelection;
+			if (gestureSelection) {
+				selection = gestureSelection;
+				if (mode === "word") {
+					void copyToClipboard(selectionText(gestureSelection)).catch(() => onDebug("clipboard copy failed"));
+				}
+			}
 		}
 		tui.requestRender();
 		onDebug(`press clicks=${clicks} mode=${mode} point=${JSON.stringify(point)} sel=${JSON.stringify(selection)}`);
@@ -447,7 +450,33 @@ function createMouseSelectEditor(
 
 	const overrides: Record<PropertyKey, unknown> = {
 		render(width: number): readonly string[] {
-			const source = base.render(width) as readonly string[];
+			const editor = internals();
+			const layout = editor.layoutText;
+			let source: readonly string[];
+			if (wheelOffset !== undefined && layout) {
+				// The base renderer always follows its cursor. When it is outside the
+				// requested viewport, supply a cursor-less anchor for this render only.
+				editor.layoutText = function (layoutWidth) {
+					const rows = layout.call(base, layoutWidth);
+					const terminalRows = editor.tui?.terminal.rows;
+					const visible = terminalRows === undefined
+						? (editor.renderedVisibleLineCount ?? 1)
+						: Math.max(5, Math.floor(terminalRows * 0.3));
+					const offset = Math.max(0, Math.min(wheelOffset!, Math.max(0, rows.length - visible)));
+					wheelOffset = offset;
+					editor.scrollOffset = offset;
+					const cursorIndex = rows.findIndex((row) => row.hasCursor);
+					if (cursorIndex >= offset && cursorIndex < offset + visible) return rows;
+					return rows.map((row, index) => ({ ...row, hasCursor: index === offset, cursorPos: undefined }));
+				};
+				try {
+					source = base.render(width) as readonly string[];
+				} finally {
+					editor.layoutText = layout;
+				}
+			} else {
+				source = base.render(width) as readonly string[];
+			}
 			const sel = selection;
 			if (!sel || cmp(sel.start, sel.end) >= 0) return source;
 			if (cache && cache.source === source && cache.selection === sel) return cache.out;
@@ -493,17 +522,20 @@ function createMouseSelectEditor(
 			(base.dispose as (() => void) | undefined)?.call(base);
 		},
 		setText(...args: unknown[]): void {
+			wheelOffset = undefined;
 			stopScrolling();
 			drop();
 			(base.setText as ((...a: unknown[]) => void) | undefined)?.apply(base, args);
 		},
 		handleInput(data: string): void {
+			wheelOffset = undefined;
 			stopScrolling();
 			if (selection) {
 				const printable = data.length > 0 && data[0] !== "\x1b" && !/[\x00-\x1f\u007f]/u.test(data);
-				const replaces = printable || data === BACKSPACE || data === DELETE;
+				const paste = data.startsWith("\x1b[200~");
+				const replaces = printable || paste || data === BACKSPACE || data === DELETE;
 				if (replaces && deleteSelection()) {
-					if (printable) base.handleInput(data);
+					if (printable || paste) base.handleInput(data);
 					tui.requestRender();
 					return;
 				}
@@ -513,10 +545,18 @@ function createMouseSelectEditor(
 		},
 		handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
 			onDebug(`mouse ${event.type}/${event.button} x=${event.x} y=${event.y} count=${event.clickCount}${verbose(event)}`);
-			// Wheel (and other buttons) are the renderer's business: the editor
-			// re-anchors scrollOffset on every render to keep the cursor visible,
-			// so a prompt-local viewport could only move one row before snapping
-			// back. Letting wheel bubble scrolls the page, as everywhere else.
+			if (event.type === "wheel" && event.y >= 0 && event.y <= (internals().renderedVisibleLineCount ?? 0) + 1) {
+				const rows = rowMap(event.width);
+				const visible = internals().renderedVisibleLineCount ?? 0;
+				const delta = event.wheelDelta ?? 0;
+				if (rows && visible > 0 && rows.length > visible && delta !== 0 && internals().layoutText) {
+					wheelOffset = Math.max(0, Math.min((wheelOffset ?? internals().scrollOffset ?? 0) + delta, rows.length - visible));
+					tui.requestRender();
+					return { handled: true };
+				}
+				return forwardMouse(event);
+			}
+			if (event.type === "press") wheelOffset = undefined;
 			if (event.button === "middle") {
 				// micro's middleclick / Ghostty's middle paste: caret there, clipboard
 				// there. Not reachable under tmux: its mouse protocol reports the
@@ -525,14 +565,15 @@ function createMouseSelectEditor(
 				if (event.type === "press") {
 					const point = visualPoint(event);
 					if (point) {
+						const text = readClipboard();
+						if (!text) return { handled: true, focus: true };
 						gesture = undefined;
 						gestureOwned = false;
 						dragging = false;
 						anchor = point; // swallow the click the renderer synthesizes
 						if (selection && !deleteSelection()) drop();
 						forwardMouse({ ...event, type: "click", clickCount: 1, button: "left" });
-						const text = readClipboard();
-						if (text) base.handleInput(`\x1b[200~${text}\x1b[201~`);
+						base.handleInput(`\x1b[200~${text}\x1b[201~`);
 						tui.requestRender();
 						return { handled: true, focus: true };
 					}

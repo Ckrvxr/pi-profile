@@ -16,7 +16,7 @@
   "defaultProvider": "magpie",
   "defaultModel": "codex/gpt-6.1-terra",
   "autocompleteMaxVisible": 15,
-  "defaultThinkingLevel": "low",
+  "defaultThinkingLevel": "high",
   "retry": {
     "enabled": true,
     "maxRetries": 99,
