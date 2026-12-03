@@ -1,5 +1,3 @@
 {
-  "reportUsage": true,
-  "fleetView": false,
-  "widgetMode": "all"
+  "reportUsage": true
 }

@@ -10,7 +10,7 @@
         "paper-search-mcp"
       ],
       "exposure": "codemode",
-      "description": "Academic paper search and full-text retrieval across 40+ sources: arXiv, PubMed, bioRxiv, Semantic Scholar, Crossref, OpenAlex, DBLP, DOAJ, Zenodo; fetch full text by DOI"
+      "description": "Academic paper search and full-text retrieval across 40+ sources: arXiv, PubMed, bioRxiv, Semantic Scholar, Crossref, OpenAlex"
     }
   }
 }
