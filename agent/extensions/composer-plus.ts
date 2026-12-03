@@ -5,22 +5,32 @@
  * MouseRelease) handles the mouse, adapted to pi's prompt editor:
  *
  *   press         caret goes there at once and the selection resets
- *   drag          selects characters from the press point
+ *   drag          selects characters from the press point; holding at the
+ *                 top or bottom edge scrolls through hidden prompt lines
  *   double-click  select the word under the click, copy it
  *   triple-click  select the whole logical line
+ *   quadruple     select the entire prompt, then the cycle restarts (this
+ *                 escalation follows Ghostty, not micro's two-state flags)
  *   drag after    extends word-wise after a double-click and line-wise after
  *                 a triple-click, like micro's AddWord/AddLineToSelection
- *   same spot     keeps alternating word / line like micro's flags do; one
- *                 click elsewhere (or after 500ms) clears the selection
- *   release       copies the selection to the clipboard, caret ends up at
- *                 the far edge of a dragged selection
+ *   same spot     keeps escalating word / line / all; one click elsewhere
+ *                 (or after 500ms) clears the selection
+ *   shift-click   extends the selection to the clicked cell, from the far
+ *                 edge of the current one or from the caret (VS Code); only
+ *                 fires when the terminal forwards shift to the app
+ *   middle-click  paste the clipboard at the clicked position, replacing any
+ *                 selection (micro's middleclick, Ghostty's middle paste);
+ *                 not available under tmux, whose mouse protocol maps the
+ *                 middle button to right-click paste
+ *   release       the caret ends up at the far edge of a dragged selection
  *   while a selection is up: a printable key, Backspace, or Delete replaces it
  *
- * Differences from micro, both deliberate: word bounds follow
- * Intl.Segmenter, so 中文分词 selects 中文 instead of the whole run micro's
- * unicode letter scan would take, and triple-click stops at the line's text
- * rather than swallowing the newline, so typing replaces a line without
- * joining it to the next one.
+ * Deliberate deviations from micro: word bounds follow Intl.Segmenter, so
+ * 中文分词 selects 中文 instead of the whole run micro's unicode letter scan
+ * would take, words grow across / - + \ ~ _ . like pi's own transcript word
+ * selection (a double-click takes /tmp/foo/bar.ts whole), triple-click stops
+ * at the line's text rather than swallowing the newline, and same-spot
+ * clicks escalate word→line→all the way Ghostty does.
  *
  * Upstream pi deliberately leaves press/drag/release unhandled so its own
  * screen-level drag works over editor rows, but that selection only feeds
@@ -37,10 +47,11 @@
  * Needs fullscreen TUI mode, the default, where pi routes mouse events to
  * components. In regular mode the terminal keeps the mouse and pi never asks.
  */
+import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { CustomEditor, copyToClipboard } from "@earendil-works/pi-coding-agent";
+import { CustomEditor } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
+import { CURSOR_MARKER, renderFakeCursor, sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
 import type { EditorComponent, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 
 type Point = { line: number; col: number };
@@ -56,6 +67,12 @@ type EditorInternals = {
 };
 
 const WORD_CHAR = /[\p{L}\p{N}_]/u;
+/**
+ * pi's transcript word selection joins words across these (plus "."), so a
+ * double-click takes a whole /tmp/foo/bar.ts rather than one component.
+ * Matched here so the composer agrees with the transcript and Ghostty.
+ */
+const JOINER_CHAR = /[\-+/\\~_.]/u;
 /** Same window pi uses for DOUBLE_CLICK_INTERVAL_MS, so the gesture feels native. */
 const CLICK_WINDOW_MS = 500;
 /** A collapsed paste marker counts as one grapheme to pi, so it must here too. */
@@ -66,6 +83,8 @@ const LEFT = "\x1b[D";
 const RIGHT = "\x1b[C";
 const UP = "\x1b[A";
 const DOWN = "\x1b[B";
+// Pi wraps its software cursor with markers; preserve the underlying character.
+const [FAKE_CURSOR_START, FAKE_CURSOR_END] = renderFakeCursor("\0").split("\0");
 
 const graphemeSegmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
 /**
@@ -110,19 +129,42 @@ function wordRange(line: string, col: number): { start: number; end: number } | 
 	};
 
 	// A caret resting just past a word's end still belongs to that word.
-	const word = wordAt(col) ?? wordAt(col - 1);
-	if (word) return word;
+	const raw = wordAt(col) ?? wordAt(col - 1);
+	if (raw) {
+		// Grow across joiner-bridged runs: joiners, then another word. Words
+		// touching with nothing between them (two Chinese words) stay separate.
+		let { start, end } = raw;
+		for (;;) {
+			let i = start - 1;
+			while (i >= 0 && JOINER_CHAR.test(line[i]!)) i--;
+			if (i === start - 1) break;
+			const prev = i >= 0 ? wordAt(i) : undefined;
+			if (!prev || prev.end !== i + 1) break;
+			start = prev.start;
+		}
+		for (;;) {
+			let j = end;
+			while (j < line.length && JOINER_CHAR.test(line[j]!)) j++;
+			if (j === end) break;
+			if (j >= line.length) {
+				// Trailing joiner: attach even without a following word
+				// (sentence-final period), so 'end.' selects whole.
+				end = j;
+				break;
+			}
+			const next = wordAt(j);
+			if (!next || next.start !== j) break;
+			end = next.end;
+		}
+		return { start, end };
+	}
 
 	// micro: double-clicking a non-word character selects exactly that character.
 	if (col >= line.length) return undefined;
 	const at = units(line.slice(col));
 	const first = at[0];
 	if (first && !WORD_CHAR.test(first)) return { start: col, end: col + first.length };
-
-	// Fallback for the segmenter answering nothing on a letter.
-	let end = col;
-	while (end < line.length && WORD_CHAR.test(line[end] ?? "")) end += 1;
-	return end > col ? { start: col, end } : undefined;
+	return undefined;
 }
 
 function wordStart(line: string, col: number): number {
@@ -143,11 +185,43 @@ function invertRange(line: string, from: number, to: number): string {
 	return `${head}\x1b[7m${mid}\x1b[27m${tail}`;
 }
 
+/** PI_COMPOSER_PLUS_DEBUG=2 dumps full event payloads; 1 keeps the terse line. */
+function verbose(event: TuiMouseEvent): string {
+	if (process.env.PI_COMPOSER_PLUS_DEBUG !== "2") return "";
+	return ` event=${JSON.stringify({
+		...event,
+		// fixed fields only noise the log
+		screenX: undefined,
+		screenY: undefined,
+		width: event.width,
+		height: event.height,
+	})}`;
+}
+
+/** Best-effort clipboard text: pi core exports the copy side only. */
+function readClipboard(): string {
+	try {
+		let text = "";
+		if (process.platform === "darwin") {
+			text = spawnSync("pbpaste", { encoding: "utf8" }).stdout ?? "";
+		} else if (process.platform === "win32") {
+			const r = spawnSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard"], { encoding: "utf8" });
+			text = r.status === 0 ? (r.stdout ?? "") : "";
+		} else {
+			let r = spawnSync("wl-paste", ["-n"], { encoding: "utf8" });
+			if (r.status !== 0) r = spawnSync("xclip", ["-o", "-selection", "clipboard"], { encoding: "utf8" });
+			text = r.status === 0 ? (r.stdout ?? "") : "";
+		}
+		// Clipboards usually append a newline nobody actually copied.
+		return text.replace(/\r?\n$/, "");
+	} catch {
+		return "";
+	}
+}
+
 function createMouseSelectEditor(
 	base: EditorComponent & Record<PropertyKey, unknown>,
 	tui: { requestRender(): void },
-	isEnabled: () => boolean,
-	onSelect: (text: string) => void,
 	onDebug: (message: string) => void = () => {},
 ): EditorComponent {
 	let selection: Selection | undefined;
@@ -159,16 +233,24 @@ function createMouseSelectEditor(
 	let gesture: { x: number; y: number; clicks: number; at: number } | undefined;
 	/** micro's OrigSelection[0]: the press point a character drag extends from. */
 	let anchor: Point | undefined;
-	let mode: "char" | "word" | "line" = "char";
+	let mode: "char" | "word" | "line" | "all" = "char";
 	/** micro's OrigSelection: the word/line a drag extends. */
 	let gestureSelection: Selection | undefined;
 	/** True only while THIS press is down; foreign gestures (e.g. zentui's own
 	 * scroll tracking) must see releases handed through untouched. */
 	let gestureOwned = false;
 	let dragging = false;
+	let dragPoint: Point | undefined;
+	let scrollTimer: ReturnType<typeof setInterval> | undefined;
+	let scrollEvent: TuiMouseEvent | undefined;
+	const stopScrolling = () => {
+		if (scrollTimer) clearInterval(scrollTimer);
+		scrollTimer = undefined;
+		scrollEvent = undefined;
+	};
 	let cache: { source: readonly string[]; selection: Selection; out: string[] } | undefined;
-
 	const internals = (): EditorInternals => (base as unknown) as EditorInternals;
+
 	const cursor = (): Point | undefined => (base as unknown as { getCursor?: () => Point }).getCursor?.();
 	const lines = (): string[] =>
 		typeof base.getLines === "function"
@@ -276,14 +358,19 @@ function createMouseSelectEditor(
 		return true;
 	}
 
-	function selectFor(gestureMode: "word" | "line", at: Point): Selection | undefined {
-		const line = lines()[at.line];
+	function selectFor(gestureMode: "word" | "line" | "all", at: Point): Selection | undefined {
+		const all = lines();
+		const line = all[at.line];
 		if (line === undefined) return undefined;
 		if (gestureMode === "word") {
 			const word = wordRange(line, at.col);
 			return word ? { start: { line: at.line, col: word.start }, end: { line: at.line, col: word.end } } : undefined;
 		}
-		return { start: { line: at.line, col: 0 }, end: { line: at.line, col: line.length } };
+		if (gestureMode === "line") {
+			return { start: { line: at.line, col: 0 }, end: { line: at.line, col: line.length } };
+		}
+		const last = all.length - 1;
+		return { start: { line: 0, col: 0 }, end: { line: last, col: (all[last] ?? "").length } };
 	}
 
 	/** micro's SelectTo / AddWordToSelection / AddLineToSelection, per mode. */
@@ -309,6 +396,25 @@ function createMouseSelectEditor(
 		}
 	}
 
+	function scrollDrag(): void {
+		const event = scrollEvent;
+		if (!event || !gestureOwned || !anchor) return;
+		const visible = internals().renderedVisibleLineCount ?? 0;
+		const direction = event.y < 1 ? UP : event.y > visible ? DOWN : undefined;
+		if (!direction) return;
+		const rows = rowMap(event.width);
+		const offset = internals().scrollOffset ?? 0;
+		if (!rows || (direction === UP ? offset <= 0 : offset + visible >= rows.length)) return;
+		const edge = visualPoint(event, true);
+		if (!edge || !gotoPoint(edge)) return;
+		base.handleInput(direction);
+		const point = cursor();
+		if (!point) return;
+		dragPoint = { ...point };
+		extendDrag(dragPoint);
+		tui.requestRender();
+	}
+
 	function onPointerPress(event: TuiMouseEvent): boolean {
 		const at = Date.now();
 		const previous = gesture;
@@ -316,9 +422,10 @@ function createMouseSelectEditor(
 			previous !== undefined && previous.x === event.x && previous.y === event.y && at - previous.at <= CLICK_WINDOW_MS;
 		const clicks = repeat ? previous.clicks + 1 : 1;
 		gesture = { x: event.x, y: event.y, clicks, at };
-		// micro's flag model: 2=word, 3=line, 4=word again, 5=line, ... until the
-		// pointer moves or the click window closes.
-		mode = clicks === 1 ? "char" : clicks % 2 === 0 ? "word" : "line";
+		// Ghostty-style escalation on the same spot: 2=word, 3=line, 4=all,
+		// then restart; a click elsewhere or a closed window resets to plain.
+		const step = clicks === 1 ? 1 : ((clicks - 2) % 3) + 2;
+		mode = step === 1 ? "char" : step === 2 ? "word" : step === 3 ? "line" : "all";
 
 		const point = visualPoint(event);
 		if (!point) return false;
@@ -331,10 +438,7 @@ function createMouseSelectEditor(
 			gestureSelection = undefined;
 		} else {
 			gestureSelection = selectFor(mode, point);
-			if (gestureSelection) {
-				selection = gestureSelection;
-				onSelect(selectionText(gestureSelection));
-			}
+			if (gestureSelection) selection = gestureSelection;
 		}
 		tui.requestRender();
 		onDebug(`press clicks=${clicks} mode=${mode} point=${JSON.stringify(point)} sel=${JSON.stringify(selection)}`);
@@ -345,7 +449,7 @@ function createMouseSelectEditor(
 		render(width: number): readonly string[] {
 			const source = base.render(width) as readonly string[];
 			const sel = selection;
-			if (!sel || !isEnabled() || cmp(sel.start, sel.end) >= 0) return source;
+			if (!sel || cmp(sel.start, sel.end) >= 0) return source;
 			if (cache && cache.source === source && cache.selection === sel) return cache.out;
 			const rows = rowMap(width);
 			if (!rows) return source;
@@ -353,11 +457,17 @@ function createMouseSelectEditor(
 			const scroll = internals().scrollOffset ?? 0;
 			const pad = textInset(width);
 			const all = lines();
-			const out = [...source];
+			// A selected range replaces the caret visually. Remove both the hardware
+			// cursor marker and the software-cursor wrapper until selection clears.
+			const out = source.map((line) => line
+				.replaceAll(CURSOR_MARKER, "")
+				.replaceAll(FAKE_CURSOR_START!, "")
+				.replaceAll(FAKE_CURSOR_END!, ""));
 			for (let i = 0; i < rows.length; i++) {
 				const row = rows[i];
 				if (row.logicalLine < sel.start.line || row.logicalLine > sel.end.line) continue;
 				const index = 1 + i - scroll; // row 0 is the editor's top border
+				if (index < 1 || index > (internals().renderedVisibleLineCount ?? 0)) continue;
 				const target = out[index];
 				if (target === undefined) continue;
 				const text = all[row.logicalLine] ?? "";
@@ -378,14 +488,20 @@ function createMouseSelectEditor(
 			cache = undefined;
 			(base.invalidate as (() => void) | undefined)?.call(base);
 		},
+		dispose(): void {
+			stopScrolling();
+			(base.dispose as (() => void) | undefined)?.call(base);
+		},
 		setText(...args: unknown[]): void {
+			stopScrolling();
 			drop();
 			(base.setText as ((...a: unknown[]) => void) | undefined)?.apply(base, args);
 		},
 		handleInput(data: string): void {
+			stopScrolling();
 			if (selection) {
 				const printable = data.length > 0 && data[0] !== "\x1b" && !/[\x00-\x1f\u007f]/u.test(data);
-				const replaces = isEnabled() && (printable || data === BACKSPACE || data === DELETE);
+				const replaces = printable || data === BACKSPACE || data === DELETE;
 				if (replaces && deleteSelection()) {
 					if (printable) base.handleInput(data);
 					tui.requestRender();
@@ -396,19 +512,66 @@ function createMouseSelectEditor(
 			base.handleInput(data);
 		},
 		handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
-			onDebug(`mouse ${event.type}/${event.button} x=${event.x} y=${event.y} count=${event.clickCount}`);
-			if (!isEnabled()) {
-				drop();
-				gesture = undefined;
-				anchor = undefined;
-				gestureOwned = false;
+			onDebug(`mouse ${event.type}/${event.button} x=${event.x} y=${event.y} count=${event.clickCount}${verbose(event)}`);
+			// Wheel (and other buttons) are the renderer's business: the editor
+			// re-anchors scrollOffset on every render to keep the cursor visible,
+			// so a prompt-local viewport could only move one row before snapping
+			// back. Letting wheel bubble scrolls the page, as everywhere else.
+			if (event.button === "middle") {
+				// micro's middleclick / Ghostty's middle paste: caret there, clipboard
+				// there. Not reachable under tmux: its mouse protocol reports the
+				// middle button as right, so the check never fires (and right-click
+				// paste is a Windows-only pi path anyway).
+				if (event.type === "press") {
+					const point = visualPoint(event);
+					if (point) {
+						gesture = undefined;
+						gestureOwned = false;
+						dragging = false;
+						anchor = point; // swallow the click the renderer synthesizes
+						if (selection && !deleteSelection()) drop();
+						forwardMouse({ ...event, type: "click", clickCount: 1, button: "left" });
+						const text = readClipboard();
+						if (text) base.handleInput(`\x1b[200~${text}\x1b[201~`);
+						tui.requestRender();
+						return { handled: true, focus: true };
+					}
+				}
 				return forwardMouse(event);
 			}
-			// Wheel and motion-without-button are the renderer's business (page
-			// scrolling, smooth-scroll tracking); never claim them.
+			// Other buttons (right, back/forward) are the renderer's business.
 			if (event.button !== "left") return forwardMouse(event);
 
 			if (event.type === "press") {
+				stopScrolling();
+				if (event.shift) {
+					// VS Code semantics: extend from the selection edge the click
+					// would drop, or from the caret when nothing is selected yet.
+					const point = visualPoint(event);
+					if (point) {
+						// Swap first: the base click-to-caret below would otherwise
+						// collapse the selection while we compute the extension from it.
+						const previous = selection;
+						const here = cursor();
+						const from = previous
+							? cmp(point, previous.start) <= 0
+								? previous.end
+								: previous.start
+							: here
+								? { ...here }
+								: undefined;
+						selection = undefined; // forwardMouse's plain click no longer sees one
+						gesture = undefined;
+						gestureOwned = false;
+						dragging = false;
+						anchor = point; // swallow the click the renderer synthesizes
+						forwardMouse({ ...event, type: "click", clickCount: 1 });
+						selection = from ? rangeBetween(from, point) : undefined;
+						tui.requestRender();
+						onDebug(`shift-extend -> ${JSON.stringify(selection)}`);
+						return { handled: true, focus: true };
+					}
+				}
 				// Claim the press so the renderer's screen-level selection stays out of
 				// editor gestures. Outside the text rows the click belongs to pi's
 				// completion menu or the border, so hand it through untouched.
@@ -426,19 +589,30 @@ function createMouseSelectEditor(
 				const point = visualPoint(event, true);
 				if (!point) return { handled: true, capture: true };
 				dragging = true;
+				dragPoint = point;
 				extendDrag(point);
+				const visible = internals().renderedVisibleLineCount ?? 0;
+				if (event.y < 1 || event.y > visible) {
+					scrollEvent = event;
+					if (!scrollTimer) {
+						scrollDrag();
+						scrollTimer = setInterval(scrollDrag, 80);
+						scrollTimer.unref?.();
+					}
+				} else {
+					stopScrolling();
+				}
 				tui.requestRender();
 				return { handled: true, capture: true };
 			}
 
 			if (event.type === "release") {
+				stopScrolling();
 				if (!gestureOwned) return forwardMouse(event);
 				gestureOwned = false;
-				if (anchor && isArmed()) {
-					// micro copies whatever a release leaves selected, drag or click.
-					onSelect(selectionText(selection!));
+				if (anchor && isArmed() && dragging) {
 					// micro parks the caret at the drag's far edge.
-					if (dragging) gotoPoint(selection!.end);
+					if (dragPoint) gotoPoint(dragPoint);
 				}
 				dragging = false;
 				return { handled: true, focus: true };
@@ -478,22 +652,12 @@ function createMouseSelectEditor(
 }
 
 export default function (pi: ExtensionAPI) {
-	let enabled = true;
-
 	const debug = (message: string) => {
 		if (!process.env.PI_COMPOSER_PLUS_DEBUG) return;
 		try {
 			appendFileSync("/tmp/composer-plus.log", message + "\n");
 		} catch {}
 	};
-
-	pi.registerCommand("composer-plus", {
-		description: "Toggle micro-style mouse selection (drag, double-click word, triple-click line) in the prompt",
-		handler: async (_args, ctx) => {
-			enabled = !enabled;
-			ctx.ui.notify(`composer-plus ${enabled ? "enabled" : "disabled"}`, "info");
-		},
-	});
 
 	pi.on("session_start", (_event, ctx) => {
 		if (ctx.mode !== "tui") return;
@@ -507,8 +671,6 @@ export default function (pi: ExtensionAPI) {
 			return createMouseSelectEditor(
 				base as EditorComponent & Record<PropertyKey, unknown>,
 				tui,
-				() => enabled,
-				(text) => void copyToClipboard(text).catch(() => {}),
 				debug,
 			);
 		});

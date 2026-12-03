@@ -14,9 +14,9 @@
     "autoResize": false
   },
   "defaultProvider": "magpie",
-  "defaultModel": "opencode-go/deepseek-v4.1-flash",
+  "defaultModel": "codex/gpt-6.1-terra",
   "autocompleteMaxVisible": 15,
-  "defaultThinkingLevel": "max",
+  "defaultThinkingLevel": "low",
   "retry": {
     "enabled": true,
     "maxRetries": 99,
@@ -62,5 +62,6 @@
     "magpie/codex/gpt-6.1-terra",
     "magpie/codex/gpt-6-luna",
     "magpie/opencode-go/glm-5.3-flash"
-  ]
+  ],
+  "tuiMode": "fullscreen"
 }
