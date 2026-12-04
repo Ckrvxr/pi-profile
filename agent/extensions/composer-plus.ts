@@ -51,7 +51,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { copyToClipboard, CustomEditor } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { CURSOR_MARKER, renderFakeCursor, sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
+import { CURSOR_MARKER, Key, matchesKey, renderFakeCursor, sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
 import type { EditorComponent, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 
 type Point = { line: number; col: number };
@@ -210,7 +210,8 @@ function readClipboard(): string {
 
 function createMouseSelectEditor(
 	base: EditorComponent & Record<PropertyKey, unknown>,
-	tui: { requestRender(): void },
+	tui: { requestRender(): void; hasActiveSelection?(): boolean; copyActiveSelectionToClipboard?(): Promise<boolean> },
+	keybindings: { matches(data: string, action: "app.message.copy"): boolean },
 	onDebug: (message: string) => void = () => {},
 ): EditorComponent {
 	let selection: Selection | undefined;
@@ -530,6 +531,15 @@ function createMouseSelectEditor(
 		handleInput(data: string): void {
 			wheelOffset = undefined;
 			stopScrolling();
+			const copyKey = keybindings.matches(data, "app.message.copy") || matchesKey(data, Key.super("c"));
+			if (copyKey && tui.hasActiveSelection?.()) {
+				void tui.copyActiveSelectionToClipboard?.().catch(() => onDebug("clipboard copy failed"));
+				return;
+			}
+			if (copyKey && selection && isArmed()) {
+				void copyToClipboard(selectionText(selection)).catch(() => onDebug("clipboard copy failed"));
+				return;
+			}
 			if (selection) {
 				const printable = data.length > 0 && data[0] !== "\x1b" && !/[\x00-\x1f\u007f]/u.test(data);
 				const paste = data.startsWith("\x1b[200~");
@@ -712,6 +722,7 @@ export default function (pi: ExtensionAPI) {
 			return createMouseSelectEditor(
 				base as EditorComponent & Record<PropertyKey, unknown>,
 				tui,
+				keybindings,
 				debug,
 			);
 		});
