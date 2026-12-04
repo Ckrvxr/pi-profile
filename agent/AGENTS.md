@@ -35,7 +35,6 @@
   - 多媒体：ffmpeg、imagemagick、yt-dlp、mediainfo
   - 网络：curl、aria2(c)、iperf3、tshark
   - 开发：go-task、clang、lldb、llvm、cmake、hyperfine、tmux
-  - 嵌入式：openocd、probe-rs、arduino-cli
 - 其他工具优先使用 npx(node) 或 uv(x)，要善用它们的生态，非高危工具直接使用即可，无需授权
 - 在 windows 中
   - 请优先使用 bash 而非 powershell
