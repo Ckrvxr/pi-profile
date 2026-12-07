@@ -44,24 +44,20 @@
   },
   "modelThinkingLevels": {
     "openai-codex/gpt-6.2-sol": "high",
-    "openai-codex/gpt-6-luna": "max",
+    "openai-codex/gpt-6-luna": "high",
     "openai-codex/gpt-6.2-astra": "high"
   },
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0",
     "{\"source\":\"npm:@normful/pi-auto-name\",\"scope\":\"user\"}": "2.1.0",
     "{\"source\":\"npm:@howaboua/pi-codex-imagegen\",\"scope\":\"user\"}": "0.0.18",
-    "{\"source\":\"npm:@tintinweb/pi-subagents\",\"scope\":\"user\"}": "0.26.3",
-    "{\"source\":\"npm:pi-editor-plus\",\"scope\":\"user\"}": "1.5.1"
+    "{\"source\":\"npm:@tintinweb/pi-subagents\",\"scope\":\"user\"}": "0.26.3"s
   },
   "enabledModels": [
-    "magpie/opencode-go/deepseek-v4.1-flash",
-    "magpie/opencode-go/qwen3.8-flash",
     "magpie/codex/gpt-6.2-sol",
     "magpie/codex/gpt-6.2-astra",
     "magpie/codex/gpt-6.1-terra",
-    "magpie/codex/gpt-6-luna",
-    "magpie/opencode-go/glm-5.3-flash"
+    "magpie/codex/gpt-6-luna"
   ],
   "tuiMode": "fullscreen"
 }
