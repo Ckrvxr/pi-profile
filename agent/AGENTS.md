@@ -26,7 +26,7 @@
 
 ### 1. 工具路由
 
-- 包管理器 apt ≈ brew > pnpm > npm > uv > scoop > winget
+- 包管理器 apt ≈ brew ≈ scoop > npm > uv > .local/bin
 - 学术搜索优先使用 paper-search
 - GitHub 交互优先使用 gh
 - 环境中已经有以下常见软件，请优先使用他们：
