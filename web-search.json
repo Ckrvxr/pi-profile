@@ -1,4 +1,5 @@
 {
+  "allowBrowserCookies": true,
   "toolActivation": "eager",
   "firecrawlBaseUrl": "https://api.firecrawl.dev",
   "firecrawlApiKey": "$FIRECRAWL_API_KEY",
