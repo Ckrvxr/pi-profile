@@ -33,7 +33,7 @@
   - 文件：rg、fd、file、7zip、clamav
   - 数据处理：jq、yq、dasel、sqlite(3)
   - 多媒体：ffmpeg、imagemagick、yt-dlp、mediainfo
-  - 网络：curl、aria2(c)、iperf3、tshark
+  - 网络：curl、aria2(c)、iperf3、wireshark
   - 开发：go-task、clang、lldb、llvm、cmake、hyperfine、tmux
 - 其他工具优先使用 npx(node) 或 uv(x)，要善用它们的生态，非高危工具直接使用即可，无需授权
 - 在 windows 中
