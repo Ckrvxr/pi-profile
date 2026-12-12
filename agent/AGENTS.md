@@ -31,11 +31,11 @@
 - GitHub 交互优先使用 gh
 - 环境中已经有以下常见软件，请优先使用他们：
   - 文件：rg、fd、file、7zip、clamav
-  - 数据处理：jq、yq、dasel、sqlite(3)
+  - 数据处理：jq、yq、nodejs、python3
   - 多媒体：ffmpeg、imagemagick、yt-dlp、mediainfo
   - 网络：curl、aria2(c)、iperf3、wireshark
   - 开发：go-task、clang、lldb、llvm、cmake、hyperfine、tmux
-- 其他工具优先使用 npx(node) 或 uv(x)，要善用它们的生态，非高危工具直接使用即可，无需授权
+- 其他工具优先使用 npx(nodejs) 或 uvx(python)，要善用它们的生态，非高危工具直接使用即可，无需授权
 - 在 windows 中
   - 请优先使用 bash 而非 powershell
   - microsoft-coreutils 已安装，已包含大部分 unix like 工具
@@ -76,7 +76,7 @@ fd --help
 freshclam && clamscan -ir ~/Downloads
 ```
 
-### 4. tmux（会话、交互、调试增强）
+### 4. tmux || psmux（会话、交互、调试增强）
 
 会话 id 命名统一规范：`pi-<项目>-<会话ID后8位>-<任务>`，例如 `pi-sqlite_v3-9766127e-source_download`
 

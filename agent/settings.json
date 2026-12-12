@@ -17,7 +17,7 @@
   "deviceId": "9c891ef9-52d2-4a16-9a4e-3d3ee15a86de",
   "editorPaddingX": 0,
   "extensionChangelogVersions": {
-    "{\"source\":\"npm:@howaboua/pi-codex-imagegen\",\"scope\":\"user\"}": "0.0.19",
+    "{\"source\":\"npm:@howaboua/pi-codex-imagegen\",\"scope\":\"user\"}": "0.0.20",
     "{\"source\":\"npm:@normful/pi-auto-name\",\"scope\":\"user\"}": "2.1.0",
     "{\"source\":\"npm:@tintinweb/pi-subagents\",\"scope\":\"user\"}": "0.26.3",
     "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0"
@@ -26,18 +26,23 @@
   "images": {
     "autoResize": false
   },
-  "lastChangelogVersion": "1.9.0",
-  "modelThinkingLevels": {
-    "openai-codex/gpt-6-luna": "high",
-    "openai-codex/gpt-6.2-astra": "high",
-    "openai-codex/gpt-6.2-sol": "high"
-  },
+  "lastChangelogVersion": "1.10.0",
   "outputPad": 1,
   "packages": [
     "npm:pi-web-access",
     "npm:@normful/pi-auto-name",
-    "npm:@juicesharp/rpiv-ask-user-question",
-    "npm:pi-zentui",
+    {
+      "source": "npm:@juicesharp/rpiv-ask-user-question",
+      "extensions": [
+        "+index.ts"
+      ]
+    },
+    {
+      "source": "npm:pi-zentui",
+      "extensions": [
+        "+extensions\\zentui\\index.ts"
+      ]
+    },
     "npm:pi-bash-highlight",
     "npm:@howaboua/pi-codex-imagegen",
     "npm:@tintinweb/pi-subagents",
@@ -55,5 +60,11 @@
   },
   "theme": "system",
   "treeFilterMode": "no-tools",
-  "tuiMode": "fullscreen"
+  "tuiMode": "fullscreen",
+  "extensions": [
+    "-builtin:llama.cpp"
+  ],
+  "markdown": {
+    "mermaid": "final"
+  }
 }
