@@ -72,8 +72,10 @@ fd --help
 
 ### 3. clamav（安全增强）
 
+使用步骤：更新 clamav 本体 -> 更新数据库 freshclam -> 扫描
+
 ```bash
-freshclam && clamscan -ir ~/Downloads
+clamscan -ir ~/Downloads
 ```
 
 ### 4. tmux || psmux（会话、交互、调试增强）
