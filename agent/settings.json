@@ -1,4 +1,38 @@
 {
+  "autocompleteMaxVisible": 15,
+  "cacheWarming": "idle",
+  "compaction": {
+    "enabled": true
+  },
+  "defaultModel": "gpt-6-luna",
+  "defaultProjectTrust": "always",
+  "defaultProvider": "cliproxyapi",
+  "defaultThinkingLevel": "high",
+  "defaultTools": [
+    "read",
+    "bash",
+    "edit",
+    "write"
+  ],
+  "deviceId": "9c891ef9-52d2-4a16-9a4e-3d3ee15a86de",
+  "editorPaddingX": 0,
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:@howaboua/pi-codex-imagegen\",\"scope\":\"user\"}": "0.0.19",
+    "{\"source\":\"npm:@normful/pi-auto-name\",\"scope\":\"user\"}": "2.1.0",
+    "{\"source\":\"npm:@tintinweb/pi-subagents\",\"scope\":\"user\"}": "0.26.3",
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0"
+  },
+  "hideThinkingBlock": false,
+  "images": {
+    "autoResize": false
+  },
+  "lastChangelogVersion": "1.9.0",
+  "modelThinkingLevels": {
+    "openai-codex/gpt-6-luna": "high",
+    "openai-codex/gpt-6.2-astra": "high",
+    "openai-codex/gpt-6.2-sol": "high"
+  },
+  "outputPad": 1,
   "packages": [
     "npm:pi-web-access",
     "npm:@normful/pi-auto-name",
@@ -6,58 +40,20 @@
     "npm:pi-zentui",
     "npm:pi-bash-highlight",
     "npm:@howaboua/pi-codex-imagegen",
-    "npm:@tintinweb/pi-subagents"
+    "npm:@tintinweb/pi-subagents",
+    "npm:@router-for-me/pi-cliproxyapi-provider"
   ],
-  "lastChangelogVersion": "1.8.0",
-  "theme": "system",
-  "images": {
-    "autoResize": false
-  },
-  "defaultProvider": "magpie",
-  "defaultModel": "codex/gpt-6.1-terra",
-  "autocompleteMaxVisible": 15,
-  "defaultThinkingLevel": "high",
   "retry": {
     "enabled": true,
-    "maxRetries": 99,
-    "maxAgentDelayMs": 60000
+    "maxAgentDelayMs": 60000,
+    "maxRetries": 99
   },
+  "showHardwareCursor": true,
   "terminal": {
     "imageWidthCells": 120,
     "showTerminalProgress": true
   },
+  "theme": "system",
   "treeFilterMode": "no-tools",
-  "defaultTools": [
-    "read",
-    "bash",
-    "edit",
-    "write"
-  ],
-  "defaultProjectTrust": "always",
-  "editorPaddingX": 0,
-  "hideThinkingBlock": false,
-  "outputPad": 1,
-  "cacheWarming": "idle",
-  "showHardwareCursor": true,
-  "compaction": {
-    "enabled": true
-  },
-  "modelThinkingLevels": {
-    "openai-codex/gpt-6.2-sol": "high",
-    "openai-codex/gpt-6-luna": "high",
-    "openai-codex/gpt-6.2-astra": "high"
-  },
-  "extensionChangelogVersions": {
-    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0",
-    "{\"source\":\"npm:@normful/pi-auto-name\",\"scope\":\"user\"}": "2.1.0",
-    "{\"source\":\"npm:@howaboua/pi-codex-imagegen\",\"scope\":\"user\"}": "0.0.19",
-    "{\"source\":\"npm:@tintinweb/pi-subagents\",\"scope\":\"user\"}": "0.26.3"
-  },
-  "enabledModels": [
-    "magpie/codex/gpt-6.2-sol",
-    "magpie/codex/gpt-6.2-astra",
-    "magpie/codex/gpt-6.1-terra",
-    "magpie/codex/gpt-6-luna"
-  ],
   "tuiMode": "fullscreen"
 }
