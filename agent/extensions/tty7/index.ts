@@ -2,7 +2,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { spawnSync } from "node:child_process";
 
-const EXE = "/Applications/tty7.app/Contents/MacOS/tty7-app";
+const EXE = "C:\\Users\\Kielas520\\AppData\\Local\\Programs\\tty7\\tty7-app.exe";
 
 /** The slice of Pi's handler context we read — structural, so this bridge does
  *  not depend on the context type staying exported. */

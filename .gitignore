@@ -15,6 +15,7 @@
 !/agent/subagents.json
 !/agent/mcp.json
 !/agent/extensions/
+/agent/extensions/tty7/
 
 # Explicitly sensitive or machine/runtime-specific (keep excluded).
 /agent/auth.json
