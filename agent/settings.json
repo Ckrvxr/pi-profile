@@ -66,5 +66,11 @@
   ],
   "markdown": {
     "mermaid": "final"
-  }
+  },
+  "enabledModels": [
+    "cliproxyapi/gpt-6.3-astra",
+    "cliproxyapi/gpt-6.2-sol",
+    "cliproxyapi/gpt-6-luna",
+    "cliproxyapi/gpt-6.1-terra"
+  ]
 }
