@@ -40,6 +40,7 @@
   - 请优先使用 bash 而非 powershell
   - microsoft-coreutils 已安装，已包含大部分 unix like 工具
   - tmux 改为 psmux，语法基本无差异
+  - 其他 unix 软件请使用 msys2 ucrt 管理
 - 尽量不要使用 sed、awk，因为这类方式操作容易出错
 
 ### 2. fd（文件搜索增强）
