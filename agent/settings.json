@@ -16,32 +16,44 @@
   ],
   "deviceId": "9c891ef9-52d2-4a16-9a4e-3d3ee15a86de",
   "editorPaddingX": 0,
+  "enabledModels": [
+    "cliproxyapi/gpt-6.3-astra",
+    "cliproxyapi/gpt-6.2-sol",
+    "cliproxyapi/gpt-6-luna",
+    "cliproxyapi/gpt-6.1-terra"
+  ],
   "extensionChangelogVersions": {
     "{\"source\":\"npm:@howaboua/pi-codex-imagegen\",\"scope\":\"user\"}": "0.0.20",
     "{\"source\":\"npm:@normful/pi-auto-name\",\"scope\":\"user\"}": "2.1.0",
     "{\"source\":\"npm:@tintinweb/pi-subagents\",\"scope\":\"user\"}": "0.26.3",
     "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0"
   },
+  "extensions": [
+    "-builtin:llama.cpp"
+  ],
   "hideThinkingBlock": false,
   "images": {
     "autoResize": false
   },
   "lastChangelogVersion": "1.10.0",
+  "markdown": {
+    "mermaid": "final"
+  },
   "outputPad": 1,
   "packages": [
     "npm:pi-web-access",
     "npm:@normful/pi-auto-name",
     {
-      "source": "npm:@juicesharp/rpiv-ask-user-question",
       "extensions": [
         "+index.ts"
-      ]
+      ],
+      "source": "npm:@juicesharp/rpiv-ask-user-question"
     },
     {
-      "source": "npm:pi-zentui",
       "extensions": [
         "+extensions\\zentui\\index.ts"
-      ]
+      ],
+      "source": "npm:pi-zentui"
     },
     "npm:pi-bash-highlight",
     "npm:@howaboua/pi-codex-imagegen",
@@ -60,17 +72,5 @@
   },
   "theme": "system",
   "treeFilterMode": "no-tools",
-  "tuiMode": "fullscreen",
-  "extensions": [
-    "-builtin:llama.cpp"
-  ],
-  "markdown": {
-    "mermaid": "final"
-  },
-  "enabledModels": [
-    "cliproxyapi/gpt-6.3-astra",
-    "cliproxyapi/gpt-6.2-sol",
-    "cliproxyapi/gpt-6-luna",
-    "cliproxyapi/gpt-6.1-terra"
-  ]
+  "tuiMode": "fullscreen"
 }
