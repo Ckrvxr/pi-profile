@@ -363,9 +363,22 @@ function styleRgb(text: string, rgb: Rgb, theme: Theme): string {
   return `\x1b[38;2;${rgb.r};${rgb.g};${rgb.b}m${text}\x1b[39m`;
 }
 
-function hash01(a: number, b: number): number {
-  let h = (Math.imul(a + 1, 374761393) + Math.imul(b + 7, 668265263)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
+function hashSeed(value: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h | 0;
+}
+
+function hash01(a: number, b: number, seed = 0): number {
+  let h = 2166136261;
+  h = Math.imul(h ^ (a + 0x9e3779b9), 16777619);
+  h = Math.imul(h ^ (b + 0x85ebca6b), 16777619);
+  h = Math.imul(h ^ seed, 16777619);
+  h ^= h >>> 13;
+  h = Math.imul(h, 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
@@ -380,7 +393,7 @@ function smooth01(t: number): number {
  * right 16 cells show half-width scrambled glyphs that decode as the text streams.
  * Newlines/whitespace are collapsed so the row never wraps.
  */
-export function renderThinkingWindow(text: string, width: number, theme: Theme, tick = 0): string {
+export function renderThinkingWindow(text: string, width: number, theme: Theme, tick = 0, seed = 0): string {
   if (width <= 0) return "";
   const { vis, clipped } = takeTailFlat(text, width);
   if (!vis) return "";
@@ -407,8 +420,8 @@ export function renderThinkingWindow(text: string, width: number, theme: Theme, 
     if (r < D) {
       const progress = (r + 0.5) / D;
       const p = 0.95 * Math.pow(1 - progress, 1.45);
-      if (hash01(j, tick) < p) {
-        glyph = MIX_HALF[Math.floor(hash01(j + 1000, tick + 53) * MIX_HALF.length)];
+      if (hash01(j, tick, seed) < p) {
+        glyph = MIX_HALF[Math.floor(hash01(j + 1000, tick + 53, seed ^ 0x5bd1e995) * MIX_HALF.length)];
         garbled = true;
       }
     }
@@ -434,12 +447,12 @@ export function renderThinkingWindow(text: string, width: number, theme: Theme, 
 }
 
 /** Render an activity line body for the given available width (cells after the tree prefix). */
-export function renderActivity(act: Activity | undefined, availWidth: number, theme: Theme, tick = 0): string {
+export function renderActivity(act: Activity | undefined, availWidth: number, theme: Theme, tick = 0, seed = 0): string {
   if (!act || act.kind === "idle") return theme.fg("dim", "thinking…");
   if (act.kind === "thinking") {
     const label = "thinking · ";
     const win = availWidth > label.length ? availWidth - label.length : 1;
-    return theme.fg("dim", label) + renderThinkingWindow(act.text, win, theme, tick);
+    return theme.fg("dim", label) + renderThinkingWindow(act.text, win, theme, tick, seed);
   }
   return theme.fg("dim", act.text ?? "");
 }
@@ -560,13 +573,15 @@ export function buildWidgetLines(
   let rosterIndex = 0;
 
   for (const vm of running) {
+    // Give each row its own decode seed so concurrent agents don't scramble in lockstep.
+    const seed = hashSeed(vm.id);
     items.push({
       kind: "running",
       rowKey: `agent:${vm.id}`,
       rosterIndex: rosterIndex++,
       lines: [
         `${theme.fg("accent", frame)} ${nameLine(vm, theme, now)}`,
-        `  ⎿  ${renderActivity(vm.activity, Math.max(8, width - ACTIVITY_PREFIX_CELLS), theme, frameIdx)}`,
+        `  ⎿  ${renderActivity(vm.activity, Math.max(8, width - ACTIVITY_PREFIX_CELLS), theme, frameIdx, seed)}`,
       ],
     });
   }
