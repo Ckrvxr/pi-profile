@@ -8,7 +8,7 @@
 import {
   ConversationViewer,
   getConversationOverlayOptions,
-} from "/Users/ckrvxr/.pi/agent/npm/node_modules/@tintinweb/pi-subagents/src/ui/conversation-viewer.ts";
+} from "../../npm/node_modules/@tintinweb/pi-subagents/src/ui/conversation-viewer.ts";
 
 type ViewerMarkdownMode = "off" | "assistant" | "all";
 type ScrollbarMode = "auto" | "always" | "hidden";
