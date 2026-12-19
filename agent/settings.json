@@ -4,9 +4,7 @@
   "compaction": {
     "enabled": true
   },
-  "defaultModel": "deepseek-v4.1-flash:1214",
   "defaultProjectTrust": "always",
-  "defaultProvider": "ollama-cloud",
   "defaultThinkingLevel": "max",
   "defaultTools": [
     "read",
@@ -22,15 +20,13 @@
     "openai-codex/gpt-6-luna"
   ],
   "extensionChangelogVersions": {
-    "{\"source\":\"npm:@howaboua/pi-codex-imagegen\",\"scope\":\"user\"}": "0.0.21",
     "{\"source\":\"npm:@normful/pi-auto-name\",\"scope\":\"user\"}": "2.1.0",
     "{\"source\":\"npm:@tintinweb/pi-subagents\",\"scope\":\"user\"}": "0.27.0",
-    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.49.0"
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.49.0",
+    "{\"source\":\"npm:pi-ollama-cloud\",\"scope\":\"user\"}": "0.13.1"
   },
   "extensions": [
-    "-builtin:llama.cpp",
-    "+builtin:tool-search",
-    "-extensions/hide-subagent-footer-status.ts"
+    "-builtin:llama.cpp"
   ],
   "hideThinkingBlock": false,
   "images": {
@@ -59,12 +55,6 @@
     },
     "npm:pi-bash-highlight",
     {
-      "source": "npm:@howaboua/pi-codex-imagegen",
-      "extensions": [
-        "-index.ts"
-      ]
-    },
-    {
       "source": "npm:@tintinweb/pi-subagents",
       "extensions": [
         "+src/index.ts"
@@ -88,7 +78,6 @@
   "treeFilterMode": "no-tools",
   "tuiMode": "fullscreen",
   "modelThinkingLevels": {
-    "ollama-cloud/deepseek-v4.1-flash:1214": "max",
     "openai-codex/gpt-6.3-astra": "low",
     "openai-codex/gpt-6-luna": "high"
   },
