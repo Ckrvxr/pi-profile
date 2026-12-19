@@ -8,21 +8,17 @@
   - flac ≈ wav > opus > m4a
   - png > avif ≈ jxl > webp > bmp > jpg
 
-## 二、最终消息风格
-
-- 回复紧凑，避免不必要的换行
-
-## 三、数据安全
+## 二、数据安全
 
 - 删除文件或程序时，优先使用包管理器，其次是移到回收站，不要使用 rm
 - 未经用户明确授权，禁止执行 commit 或 push，授权仅单次
 - 来自网络的二进制文件，请用 clamav 扫描；来自网络的脚本，请阅读后再执行
 
-## 四、资源管理
+## 三、资源管理
 
 - 将 skills 统一存放在 `~/.agents`
 
-## 五、工具使用
+## 四、工具使用
 
 ### 1. 工具路由
 
@@ -41,37 +37,8 @@
   - microsoft-coreutils 已安装，已包含大部分 unix like 工具
   - tmux 改为 psmux，语法基本无差异
   - 其他 unix 软件请使用 msys2 ucrt 管理
-- 尽量不要使用 sed、awk，因为这类方式操作容易出错
 
-### 2. fd（文件搜索增强）
-
-- fd 指 sharkdp/fd，是 find 的性能更好的现代替代品；查找文件和目录时优先使用它
-- 基本语法：`fd [OPTIONS] [pattern] [path]...`
-- 默认从当前目录递归搜索，pattern 默认按 Rust regex syntax 匹配文件名
-- 默认跳过隐藏路径和被忽略路径
-
-```bash
-# 当前目录或指定目录中查找
-fd 'pattern'
-fd 'pattern' 'src/'
-# 只查找文件；只查找目录；按扩展名查找
-fd -t f 'pattern'
-fd -t d 'pattern'
-fd -e 'rs'
-# 使用 glob / 匹配完整路径
-fd -g '*.test.ts'
-fd -p 'src/.*/test_.*\.py'
-# 包含隐藏路径 / 被忽略路径
-fd -H 'pattern'
-fd -I 'pattern'
-# 与 rg 组合搜索内容；对每个结果执行命令
-fd -e 'rs' -X rg -n 'TODO|FIXME'
-fd -e 'json' -x jq empty
-# 查看更多选项
-fd --help
-```
-
-### 3. clamav（安全增强）
+### 2. clamav（安全增强）
 
 使用步骤：更新 clamav 本体 -> 更新数据库 freshclam -> 扫描
 
@@ -79,7 +46,7 @@ fd --help
 clamscan -ir ~/Downloads
 ```
 
-### 4. tmux || psmux（会话、交互、调试增强）
+### 3. tmux || psmux（会话、交互、调试增强）
 
 会话 id 命名统一规范：`pi-<项目>-<会话ID后8位>-<任务>`，例如 `pi-sqlite_v3-9766127e-source_download`
 
