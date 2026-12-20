@@ -1,6 +1,5 @@
 ## 一、项目规范与验收标准
 
-- Before adding complexity for a speculative or vanishingly unlikely race or security edge case, explain the concrete failure mode, likelihood, and complexity cost to the user and get their buy-in. Do not silently expand scope for theoretical robustness
 - 前端、排版、设计、PPT、PDF 等项目，都要不断通过渲染和查看来验收，不断调整排版和句式，直到排版优美，各种元素和谐流畅
 - 请使用无损格式保证终端质量，包括视频，除非用户要求其他质量。网络资源选择最高画质，但不需要故意转换为无损，保持原文件即可
 - 优先使用下面格式：
@@ -23,8 +22,9 @@
 ### 1. 工具路由
 
 - 包管理器 apt ≈ brew ≈ scoop > npm > uv > .local/bin
-- 学术搜索优先使用 paper-search
 - GitHub 交互优先使用 gh
+- 学术搜索优先使用 paper-search mcp
+- 地点查询、距离测算、路线规划、天气查询使用 amap mcp
 - 环境中已经有以下常见软件，请优先使用他们：
   - 文件：rg、fd、file、7zip、clamav
   - 数据处理：jq、yq
