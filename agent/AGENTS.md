@@ -42,33 +42,39 @@
 
 - fd 指 sharkdp/fd，是 find 的性能更好的现代替代品；查找文件和目录时优先使用它
 - 基本语法：`fd [OPTIONS] [pattern] [path]...`
-- 默认从当前目录递归搜索，pattern 默认按 Rust regex syntax 匹配文件名
+- 默认从当前目录递归搜索，pattern 默认按 Rust Regex Syntax 匹配文件名
 - 默认跳过隐藏路径和被忽略路径
 
 ```bash
-# 当前目录或指定目录中查找
+# 当前目录中查找 / 指定目录中查找
 fd 'pattern'
 fd 'pattern' 'src/'
-# 只查找文件；只查找目录；按扩展名查找
+# 只查找文件 / 只查找目录
 fd -t f 'pattern'
 fd -t d 'pattern'
-fd -e 'rs'
-# 使用 glob / 匹配完整路径
-fd -g '*.test.ts'
+# 正则模式 / Glob 模式 / 按字面量匹配，不使用正则
 fd -p 'src/.*/test_.*\.py'
-# 包含隐藏路径 / 被忽略路径
+fd -g '*.test.ts'
+fd -F 'a.b'
+# 不跳过隐藏路径 / 不跳过被忽略路径 / 不跳过隐藏和被忽略路径
 fd -H 'pattern'
 fd -I 'pattern'
-# 与 rg 组合搜索内容；对每个结果执行命令
-fd -e 'rs' -X rg -n 'TODO|FIXME'
-fd -e 'json' -x jq empty
+fd -u 'pattern' 
+# 限制深度
+fd -d 2 'pattern'
+# 对每个搜索结果单独执行一次命令 / 对所有搜索结果执行一次命令
+fd -e rs -X rg -n 'TODO|FIXME' # 将所有 Rust 文件一次性交给 rg 搜索
+fd -e json -x jq empty # 对每个 JSON 文件分别检查格式
 # 查看更多选项
 fd --help
+# 一个简单一个复杂的例子
+fd '^test_.*\.py$' # 查找 test_ 开头的 Python 文件
+fd '^src/(test|spec)/.*[0-9].*\.(rs|py)$' -X wc -l # 查找 src/test/ 或 src/spec/ 目录下，文件名包含数字且扩展名为 .rs 或 .py 的文件，然后统计它们的行数
 ```
 
 ### 3. clamav（安全增强）
 
-使用步骤：更新 clamav 本体 -> 更新数据库 freshclam -> 扫描
+标准使用步骤：更新 clamav 本体 -> 更新数据库 freshclam -> 扫描
 
 ```bash
 clamscan -ir ~/Downloads
