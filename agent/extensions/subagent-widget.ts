@@ -77,14 +77,24 @@ interface AgentVM {
 
 // ---- ANSI-aware width helpers ----
 
-// eslint-disable-next-line no-control-regex
-const ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 // Sticky variant for zero-allocation scanning.
 // eslint-disable-next-line no-control-regex
 const ANSI_STICKY = /\x1b\[[0-9;?]*[ -/]*[@-~]/y;
 
 function charWidth(cp: number): number {
   if (cp < 32 || (cp >= 0x7f && cp < 0xa0)) return 0;
+  if (
+    (cp >= 0x0300 && cp <= 0x036f) || // combining diacritical marks
+    (cp >= 0x1ab0 && cp <= 0x1aff) ||
+    (cp >= 0x1dc0 && cp <= 0x1dff) ||
+    (cp >= 0x200b && cp <= 0x200f) || // zero-width spaces/joiners, bidi marks
+    (cp >= 0x202a && cp <= 0x202e) ||
+    (cp >= 0x2060 && cp <= 0x2064) ||
+    (cp >= 0x20d0 && cp <= 0x20ff) ||
+    (cp >= 0xfe00 && cp <= 0xfe0f) || // variation selectors
+    (cp >= 0xfe20 && cp <= 0xfe2f) ||
+    (cp >= 0xe0100 && cp <= 0xe01ef)
+  ) return 0;
   if (
     (cp >= 0x1100 && cp <= 0x115f) ||
     (cp >= 0x2e80 && cp <= 0x303e) ||
@@ -180,30 +190,23 @@ function modeLabel(type: string): string | undefined {
   return type === "general-purpose" ? "twin" : undefined;
 }
 
+function sanitizeText(value: string): string {
+  // Strip C0/C1 controls (including ESC) from untrusted content before it is
+  // rendered, so model output or tool arguments can't inject terminal escapes.
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, "");
+}
+
 function oneLine(value: unknown, max: number): string {
-  const raw = value == null ? "" : String(value);
+  const raw = sanitizeText(value == null ? "" : String(value));
   const line = raw.split("\n").map(l => l.trim()).find(l => l.length > 0) ?? "";
   const flat = line.replace(/\s+/g, " ");
   return flat.length > max ? flat.slice(0, max - 1) + "…" : flat;
 }
 
-/** Clip from the left: keep the most recent tail of a streaming line. */
-function tailSnippet(text: string, max: number): string {
-  let end = text.length;
-  while (end > 0) {
-    let nl = end;
-    while (nl > 0 && text.charCodeAt(nl - 1) !== 10) nl--;
-    const line = text.slice(nl, end).trim().replace(/\s+/g, " ");
-    if (line) return line.length > max ? "…" + line.slice(-(max - 1)) : line;
-    if (nl === 0) break;
-    end = nl - 1;
-  }
-  return "";
-}
-
 function shortenPath(p: unknown, cwd: string): string {
   if (p == null || p === "") return ".";
-  let s = String(p);
+  let s = sanitizeText(String(p));
   if (cwd && s.startsWith(cwd + "/")) s = s.slice(cwd.length + 1);
   else if (process.env.HOME && s.startsWith(process.env.HOME + "/")) s = "~/" + s.slice(process.env.HOME.length + 1);
   if (s.length > 44) {
@@ -292,10 +295,7 @@ export function describeLiveActivity(rec: any, cwd: string): Activity {
   const sm = state.streamingMessage;
   if (sm?.role === "assistant" && Array.isArray(sm.content)) {
     const text = sm.content.filter((c: any) => c?.type === "text").map((c: any) => c.text ?? "").join("");
-    if (text.trim()) {
-      const s = tailSnippet(text, 90);
-      if (s) return { kind: "text", text: s };
-    }
+    if (text.trim()) return { kind: "text", text };
     const think = sm.content.filter((c: any) => c?.type === "thinking").map((c: any) => c.thinking ?? c.text ?? "").join("");
     if (think.trim()) {
       return { kind: "thinking", text: think };
@@ -313,22 +313,70 @@ const THINKING_DECODE_CELLS = 16;
 /** All single-cell (half-width) glyphs used for the decode scramble. */
 const MIX_HALF = "ɐɑɒɔəɘɛɜɞɟɢɦɨɪɭɯɴɵɸɹɻɽʀʁʂʃʈʉʊʋʌʍʎʏʐʑʔʕʘｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789#%&@$?*!<>{}[]=+~^";
 
-/** Take only the tail of `text` as a flattened single line, without processing the whole string. */
-function takeTailFlat(text: string, width: number): { vis: string; clipped: boolean } {
+type GlyphUnit = { text: string; width: number };
+
+/** Split a flattened string into visible units (zero-width marks stay with their base). */
+function splitUnits(flat: string): GlyphUnit[] {
+  const units: GlyphUnit[] = [];
+  for (let i = 0; i < flat.length; ) {
+    const cp = flat.codePointAt(i)!;
+    const len = cp > 0xffff ? 2 : 1;
+    const ch = flat.slice(i, i + len);
+    const w = charWidth(cp);
+    if (w === 0 && units.length > 0) units[units.length - 1].text += ch;
+    else units.push({ text: ch, width: w });
+    i += len;
+  }
+  return units;
+}
+
+/**
+ * Take only the tail of `text` as flattened glyph units that fits in `maxWidth`
+ * cells, without processing the whole string. `overflowCells` is how many cells
+ * were dropped from the left (at least up to maxWidth + THINKING_FADE_CELLS).
+ */
+function tailUnits(text: string, maxWidth: number): { units: GlyphUnit[]; clipped: boolean; overflowCells: number } {
+  if (maxWidth <= 0) return { units: [], clipped: text.length > 0, overflowCells: 0 };
   let end = text.length;
   while (end > 0 && /\s/.test(text[end - 1])) end--;
-  if (end === 0) return { vis: "", clipped: false };
-  const chunkLen = Math.max(width * 4, 256);
+  if (end === 0) return { units: [], clipped: false, overflowCells: 0 };
+  const wanted = maxWidth + THINKING_FADE_CELLS;
+  let chunkLen = Math.max(maxWidth * 4, 256);
   let start = Math.max(0, end - chunkLen);
   for (;;) {
-    let chunk = text.slice(start, end).replace(/\s+/g, " ");
-    if (start === 0) chunk = chunk.trim();
-    else if (chunk.charCodeAt(0) === 32) chunk = chunk.slice(1);
-    if (chunk.length >= width || start === 0) {
-      const clipped = start > 0 || chunk.length > width;
-      return { vis: clipped ? chunk.slice(-width) : chunk, clipped };
+    if (start > 0) {
+      const c = text.charCodeAt(start);
+      // Do not start a slice in the middle of a surrogate pair.
+      if (c >= 0xdc00 && c <= 0xdfff) start = Math.max(0, start - 1);
+    }
+    let chunk = sanitizeText(text.slice(start, end)).replace(/\s+/g, " ");
+    if (start > 0 && chunk.startsWith(" ")) chunk = chunk.slice(1);
+    else if (start === 0) chunk = chunk.trim();
+    const all = splitUnits(chunk);
+    let total = 0;
+    for (const u of all) total += u.width;
+    if (total >= wanted || start === 0) {
+      let first = 0;
+      let overflowCells = 0;
+      while (first < all.length && total > maxWidth) {
+        const w = all[first].width;
+        total -= w;
+        overflowCells += w;
+        first++;
+      }
+      // A single unit wider than the window (only possible for tiny widths) is dropped.
+      while (first < all.length && all[first].width > maxWidth) {
+        overflowCells += all[first].width;
+        first++;
+      }
+      return {
+        units: all.slice(first),
+        clipped: start > 0 || overflowCells > 0,
+        overflowCells,
+      };
     }
     start = Math.max(0, start - chunkLen);
+    chunkLen *= 2;
   }
 }
 
@@ -393,43 +441,46 @@ function smooth01(t: number): number {
  */
 export function renderThinkingWindow(text: string, width: number, theme: Theme, tick = 0, seed = 0): string {
   if (width <= 0) return "";
-  const { vis, clipped } = takeTailFlat(text, width);
-  if (!vis) return "";
+  const { units, clipped, overflowCells } = tailUnits(text, width);
+  if (units.length === 0) return "";
 
-  const L = vis.length;
-  // Fade only kicks in once old characters are pushed out; ramps in over 16 overflowed chars.
-  const overflow = clipped ? Math.max(0, text.length - width) : 0;
-  const fadeStrength = overflow > 0 ? Math.min(1, overflow / THINKING_FADE_CELLS) : 0;
+  const totalWidth = units.reduce((sum, u) => sum + u.width, 0);
+  // Fade only kicks in once old characters are pushed out; ramps in over 16 overflowed cells.
+  const fadeStrength = clipped ? Math.min(1, overflowCells / THINKING_FADE_CELLS) : 0;
 
   const colors: any = theme.colors;
   const baseRgb = colorToRgb(colors?.muted ?? colors?.thinkingText ?? colors?.text);
   const bgRgb = colorToRgb(colors?.background ?? colors?.bg)
     ?? (theme.appearance === "dark" ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 });
 
-  const D = Math.min(THINKING_DECODE_CELLS, L);
+  const D = Math.min(THINKING_DECODE_CELLS, totalWidth);
   let out = "";
   let run = "";
   const flush = () => { if (run) { out += theme.fg("muted", run); run = ""; } };
 
-  for (let j = 0; j < L; j++) {
-    let glyph = vis[j];
-    const r = L - 1 - j;
+  let cellPos = 0;
+  for (let j = 0; j < units.length; j++) {
+    const unit = units[j];
+    let glyph = unit.text;
+    const after = totalWidth - cellPos - unit.width;
     let garbled = false;
-    if (r < D) {
-      const progress = (r + 0.5) / D;
-      const p = 0.95 * Math.pow(1 - progress, 1.45);
+    if (after < D && unit.width === 1) {
+      const progress = (after + 0.5) / Math.max(1, D);
+      const p = 0.95 * Math.pow(1 - Math.min(1, progress), 1.45);
       if (hash01(j, tick, seed) < p) {
-        glyph = MIX_HALF[Math.floor(hash01(j + 1000, tick + 53, seed ^ 0x5bd1e995) * MIX_HALF.length)];
+        glyph = MIX_HALF[Math.floor(hash01(j + 1000, tick + 53, seed ^ 0x5bd1e995) * MIX_HALF.length)]!;
         garbled = true;
       }
     }
     let alpha = 1;
-    if (fadeStrength > 0 && j < THINKING_FADE_CELLS) {
-      const t = smooth01((j + 1) / THINKING_FADE_CELLS);
+    if (fadeStrength > 0 && cellPos < THINKING_FADE_CELLS) {
+      const t = smooth01((cellPos + 1) / THINKING_FADE_CELLS);
       alpha = 1 - fadeStrength * (1 - t);
     }
-    if (alpha < 0.05) { flush(); out += " "; continue; }
-    if (alpha < 0.999) {
+    if (alpha < 0.05) {
+      flush();
+      out += " ".repeat(unit.width);
+    } else if (alpha < 0.999) {
       flush();
       if (baseRgb) out += styleRgb(glyph, mixRgb(bgRgb, baseRgb, alpha), theme);
       else out += theme.fg(alpha > 0.5 ? "muted" : "dim", glyph);
@@ -439,9 +490,28 @@ export function renderThinkingWindow(text: string, width: number, theme: Theme, 
     } else {
       run += glyph;
     }
+    cellPos += unit.width;
   }
   flush();
   return out;
+}
+
+/** Plain streaming text: keep the newest tail, clipped to `width` cells with an ellipsis. */
+function renderTailText(text: string, width: number, theme: Theme): string {
+  if (width <= 0) return "";
+  const { units, clipped } = tailUnits(text, width);
+  if (units.length === 0) return "";
+  let total = units.reduce((sum, u) => sum + u.width, 0);
+  let first = 0;
+  if (clipped) {
+    // Reserve one cell for the leading ellipsis.
+    while (first < units.length && total > width - 1) {
+      total -= units[first].width;
+      first++;
+    }
+  }
+  const body = units.slice(first).map(u => u.text).join("");
+  return theme.fg("dim", (clipped ? "…" : "") + body);
 }
 
 /** Render an activity line body for the given available width (cells after the tree prefix). */
@@ -452,6 +522,7 @@ export function renderActivity(act: Activity | undefined, availWidth: number, th
     const win = availWidth > label.length ? availWidth - label.length : 1;
     return theme.fg("dim", label) + renderThinkingWindow(act.text, win, theme, tick, seed);
   }
+  if (act.kind === "text") return renderTailText(act.text, availWidth, theme);
   return theme.fg("dim", act.text ?? "");
 }
 
@@ -658,13 +729,18 @@ export default function (pi: ExtensionAPI): void {
 
     for (const snap of agents.values()) {
       const rec = typeof reg?.getRecord === "function" ? reg.getRecord(snap.id) : undefined;
-      if (!rec && !snap) continue;
       // Background-only surface: a foreground run has its inline result at the Agent call.
-      if (rec?.isBackground === false) continue;
+      // Drop it from the snapshot map too, otherwise every foreground run leaks an entry.
+      if ((rec?.isBackground ?? snap.isBackground) === false) {
+        agents.delete(snap.id);
+        finishedSince.delete(snap.id);
+        statsCache.delete(snap.id);
+        continue;
+      }
 
       const status: string = rec?.status ?? snap.status;
-      const type: string = rec?.type ?? snap.type;
-      const description: string = rec?.description ?? snap.description;
+      const type: string = sanitizeText(rec?.type ?? snap.type);
+      const description: string = sanitizeText(rec?.description ?? snap.description);
       const startedAt: number = rec?.startedAt ?? snap.startedAt;
       const completedAt: number | undefined = rec?.completedAt ?? snap.completedAt;
       const error: string | undefined = rec?.error ?? snap.error;
@@ -806,24 +882,41 @@ export default function (pi: ExtensionAPI): void {
 
   function onAgentEvent(payload: any): void {
     if (!payload?.id) return;
-    // Top-level agents only; nested children are not widget rows.
-    if (payload.depth !== undefined && payload.depth !== 1) return;
-    if (payload.parentAgentId) return;
-
+    const reg = registry();
+    const rec = typeof reg?.getRecord === "function" ? reg.getRecord(payload.id) : undefined;
     const prev = agents.get(payload.id);
+
+    // Top-level agents only: nested children and workflow-owned children are not widget rows.
+    const depth = payload.depth ?? rec?.depth ?? prev?.depth ?? 1;
+    if (depth !== 1) return;
+    if ((payload.parentAgentId ?? rec?.parentAgentId ?? prev?.parentAgentId) !== undefined) return;
+    if ((payload.workflowId ?? rec?.workflowId ?? prev?.workflowId) !== undefined) return;
+
+    // Full lifecycle payloads carry status + startedAt; minimal payloads (e.g.
+    // steer_subagent's { id, message }) must be completed from the live record.
+    const full = typeof payload.status === "string" && typeof payload.startedAt === "number";
+    if (!full && !rec && !prev) return;
+
+    const base = rec ?? prev;
+    const status = payload.status ?? base?.status ?? "running";
     agents.set(payload.id, {
       id: payload.id,
-      type: payload.type ?? prev?.type ?? "general-purpose",
-      description: payload.description ?? prev?.description ?? "",
-      status: payload.status ?? prev?.status ?? "running",
-      startedAt: payload.startedAt ?? prev?.startedAt ?? Date.now(),
-      completedAt: payload.completedAt ?? prev?.completedAt,
-      error: payload.error ?? prev?.error,
-      toolUses: payload.toolUses ?? prev?.toolUses ?? 0,
-      depth: payload.depth ?? prev?.depth ?? 1,
-      isBackground: payload.isBackground ?? prev?.isBackground,
-      tokens: payload.tokens ?? prev?.tokens,
+      type: sanitizeText(payload.type ?? base?.type ?? "general-purpose"),
+      description: sanitizeText(payload.description ?? base?.description ?? ""),
+      status,
+      startedAt: payload.startedAt ?? base?.startedAt ?? Date.now(),
+      // Full payloads are authoritative for optional fields so a resumed run
+      // clears the previous run's completedAt/error instead of inheriting them.
+      completedAt: full ? payload.completedAt : (base?.completedAt ?? payload.completedAt),
+      error: full ? payload.error : (base?.error ?? payload.error),
+      toolUses: payload.toolUses ?? base?.toolUses ?? 0,
+      depth,
+      isBackground: rec?.isBackground ?? payload.isBackground ?? prev?.isBackground,
+      tokens: full ? payload.tokens : prev?.tokens,
     });
+    // Drop cached stats on every lifecycle event (including compaction, whose
+    // context % must not wait out the TTL) so the next refresh re-reads them.
+    statsCache.delete(payload.id);
     refresh();
   }
 
@@ -864,6 +957,10 @@ export default function (pi: ExtensionAPI): void {
     tui = undefined;
     uiCtx = undefined;
     lastVMs = undefined;
+    tickCount = 0;
+    agents.clear();
+    finishedSince.clear();
+    statsCache.clear();
     for (const u of unsubs.splice(0)) {
       try { u(); } catch { /* ignore */ }
     }

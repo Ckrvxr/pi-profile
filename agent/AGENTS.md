@@ -24,7 +24,7 @@
 - 包管理器 apt ≈ brew ≈ scoop > npm > uv > .local/bin
 - GitHub 交互优先使用 gh
 - 学术搜索优先使用 paper-search mcp
-- 地点查询、距离测算、路线规划、天气查询使用 amap mcp
+- 地点(周边)查询、距离测算、路线规划、天气查询使用 amap mcp
 - 环境中已经有以下常见软件，请优先使用他们：
   - 文件：rg、fd、file、7zip、clamav
   - 数据处理：jq、yq
