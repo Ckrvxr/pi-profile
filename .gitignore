@@ -13,6 +13,7 @@
 !/agent/zentui.json
 !/agent/pi-auto-name.json
 !/agent/subagents.json
+!/agent/agents/
 !/agent/extensions/
 /agent/extensions/tty7/
 

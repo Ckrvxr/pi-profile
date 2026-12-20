@@ -8,4 +8,6 @@ My Personal Pi Profiles.
 - `agent/settings.json` — Pi preferences and extension list
 - `agent/zentui.json` — UI customization
 - `agent/mcp.json` — MCP server definitions
+- `agent/subagents.json` — subagent definitions
+- `agent/agents/` — custom agent definitions
 - `web-search.json` — web-search network policy
