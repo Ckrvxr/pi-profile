@@ -15,9 +15,9 @@
   "deviceId": "9c891ef9-52d2-4a16-9a4e-3d3ee15a86de",
   "editorPaddingX": 0,
   "enabledModels": [
-    "ollama-cloud/deepseek-v4.1-flash:1214",
     "openai-codex/gpt-6.3-astra",
-    "openai-codex/gpt-6-luna"
+    "openai-codex/gpt-6-luna",
+    "ollama-cloud/deepseek-v4.1-flash:1214"
   ],
   "extensionChangelogVersions": {
     "{\"source\":\"npm:@normful/pi-auto-name\",\"scope\":\"user\"}": "2.1.0",
@@ -79,12 +79,15 @@
   "tuiMode": "fullscreen",
   "modelThinkingLevels": {
     "openai-codex/gpt-6.3-astra": "low",
-    "openai-codex/gpt-6-luna": "high"
+    "openai-codex/gpt-6-luna": "high",
+    "ollama-cloud/deepseek-v4.1-flash:1214": "max"
   },
   "notices": {
     "cacheWarming": true,
     "cacheMisses": true,
     "compactionCosts": true,
     "reasoningDrops": true
-  }
+  },
+  "defaultProvider": "ollama-cloud",
+  "defaultModel": "deepseek-v4.1-flash:1214"
 }
