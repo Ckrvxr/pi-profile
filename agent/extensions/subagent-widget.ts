@@ -14,8 +14,6 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { createInteraction, type InteractionController, type RosterRow } from "./subagent-widget/interaction.ts";
-import { openAgentConversation } from "./subagent-widget/overlays.ts";
 
 const MANAGER_KEY = Symbol.for("pi-subagents:manager");
 const WIDGET_KEY = "subagent-widget";
@@ -459,27 +457,10 @@ export function renderActivity(act: Activity | undefined, availWidth: number, th
 
 // ---- rendering ----
 
-interface WidgetSelection {
-  cursorKey?: string;
-  viewingKey?: string;
-}
-
 interface VMs {
   running: AgentVM[];
   queued: AgentVM[];
   finished: AgentVM[];
-  selection?: WidgetSelection;
-  hint?: string;
-}
-
-const AGENT_HINT = "esc to interrupt · ← for agents · ↓ to manage";
-
-/** Selectable rows in rendered order: running agents, then finished agents. */
-export function rosterFromVMs(vms: VMs): RosterRow[] {
-  const rows: RosterRow[] = [];
-  for (const vm of vms.running) rows.push({ key: `agent:${vm.id}`, kind: "agent", id: vm.id });
-  for (const vm of vms.finished) rows.push({ key: `agent:${vm.id}`, kind: "agent", id: vm.id });
-  return rows;
 }
 
 function tokenSegment(vm: AgentVM, theme: Theme): string {
@@ -550,12 +531,10 @@ export function buildWidgetLines(
   width: number,
   now = Date.now(),
   frameIdx = 0,
-  rowMap?: (number | undefined)[],
 ): string[] {
   const running = vms.running ?? [];
   const queued = vms.queued ?? [];
   const finished = vms.finished ?? [];
-  const selection = vms.selection;
   const hasActive = running.length > 0 || queued.length > 0;
   if (!hasActive && finished.length === 0) return [];
 
@@ -566,19 +545,14 @@ export function buildWidgetLines(
   type Item = {
     kind: "running" | "queued" | "finished";
     lines: string[];
-    rowKey?: string;
-    rosterIndex?: number;
   };
   const items: Item[] = [];
-  let rosterIndex = 0;
 
   for (const vm of running) {
     // Give each row its own decode seed so concurrent agents don't scramble in lockstep.
     const seed = hashSeed(vm.id);
     items.push({
       kind: "running",
-      rowKey: `agent:${vm.id}`,
-      rosterIndex: rosterIndex++,
       lines: [
         `${theme.fg("accent", frame)} ${nameLine(vm, theme, now)}`,
         `  ⎿  ${renderActivity(vm.activity, Math.max(8, width - ACTIVITY_PREFIX_CELLS), theme, frameIdx, seed)}`,
@@ -595,14 +569,12 @@ export function buildWidgetLines(
     const { icon, body, statusText } = finishedLineParts(vm, theme, now);
     items.push({
       kind: "finished",
-      rowKey: `agent:${vm.id}`,
-      rosterIndex: rosterIndex++,
       lines: [`${icon} ${body}${statusText}`],
     });
   }
 
-  // Fit within the line cap: heading + body(+overflow) + hint <= MAX_WIDGET_LINES.
-  const maxBody = MAX_WIDGET_LINES - 2;
+  // Fit within the line cap: heading + body(+overflow) <= MAX_WIDGET_LINES.
+  const maxBody = MAX_WIDGET_LINES - 1;
   const totalBody = items.reduce((n, it) => n + it.lines.length, 0);
 
   const rendered: Item[] = [];
@@ -633,25 +605,17 @@ export function buildWidgetLines(
   const out: string[] = [
     `${theme.fg(headingColor, headingIcon)} ${theme.fg(headingColor, "I, the Omniscient and Omnipotent.")}`,
   ];
-  if (rowMap) rowMap.push(undefined);
 
   const lastIdx = rendered.length - 1;
   rendered.forEach((it, idx) => {
     const isLast = idx === lastIdx;
     const connector = isLast ? "└─" : "├─";
     const childPrefix = isLast ? "   " : "│  ";
-    const selected = it.rowKey !== undefined && selection?.cursorKey === it.rowKey;
-    const gutter = selected ? `${theme.fg("accent", "❯")} ` : "  ";
     it.lines.forEach((line, li) => {
-      if (li === 0) out.push(`${gutter}${theme.fg("dim", connector)} ${line}`);
+      if (li === 0) out.push(`  ${theme.fg("dim", connector)} ${line}`);
       else out.push(`  ${theme.fg("dim", childPrefix)}${line}`);
-      if (rowMap) rowMap.push(it.rosterIndex);
     });
   });
-
-  const hint = vms.hint ?? AGENT_HINT;
-  out.push(`  ${theme.fg("dim", hint)}`);
-  if (rowMap) rowMap.push(undefined);
 
   return out.map(l => fitLine(l, width));
 }
@@ -680,36 +644,10 @@ export default function (pi: ExtensionAPI): void {
   let tickCount = 0;
   let cwd = process.cwd();
   let lastVMs: VMs | undefined;
-  let currentCtx: ExtensionContext | undefined;
-  let interaction: InteractionController | undefined;
   let refreshing = false;
 
   function registry(): any {
     return (globalThis as any)[MANAGER_KEY];
-  }
-
-  function openRow(row: RosterRow): Promise<void> | void {
-    const ctx = currentCtx;
-    if (!ctx) return;
-    if (row.kind !== "agent") return;
-    const rec = registry()?.getRecord?.(row.id);
-    if (!rec) {
-      try { ctx.ui.notify?.("Agent is no longer available.", "info"); } catch { /* ignore */ }
-      return;
-    }
-    return openAgentConversation({ ctx, record: rec, pi, showCost: false, scrollbarMode: "auto" });
-  }
-
-  function ensureInteraction(): void {
-    if (interaction || !uiCtx) return;
-    interaction = createInteraction({
-      ui: uiCtx,
-      getRoster: () => rosterFromVMs(lastVMs ?? collectVMs(Date.now())),
-      openRow,
-      getTui: () => tui,
-      requestRender: () => { try { tui?.requestRender?.(); } catch { /* ignore */ } },
-    });
-    interaction.attach();
   }
 
   function collectVMs(now: number): VMs {
@@ -810,7 +748,6 @@ export default function (pi: ExtensionAPI): void {
       const empty = vms.running.length === 0 && vms.queued.length === 0 && vms.finished.length === 0;
 
       if (empty) {
-        try { if (interaction?.active) interaction.deactivate(); } catch { /* ignore */ }
         if (registered) {
           uiCtx.setWidget(WIDGET_KEY, undefined);
           registered = false;
@@ -819,7 +756,6 @@ export default function (pi: ExtensionAPI): void {
         return;
       }
 
-      try { interaction?.clampSelection(); } catch { /* ignore */ }
       tickCount++;
 
       if (!registered) {
@@ -829,36 +765,19 @@ export default function (pi: ExtensionAPI): void {
             tui = t;
             let cacheKey = "";
             let cacheLines: string[] = [];
-            let hitRows: (number | undefined)[] = [];
             return {
               render: () => {
                 const nowNow = Date.now();
                 const w = t?.terminal?.columns ?? process.stdout.columns ?? 120;
                 const cur = lastVMs ?? collectVMs(nowNow);
                 lastVMs = cur;
-                const rows = rosterFromVMs(cur);
-                const cursorIdx = interaction?.cursorRowIndex();
-                const cursorKey = cursorIdx !== undefined ? rows[cursorIdx]?.key : undefined;
-                const viewingKey = interaction?.viewingKey;
-                const hint = interaction?.hint?.() ?? AGENT_HINT;
                 // Reuse the last lines across unrelated TUI redraws within the same tick/second.
-                const key = `${w}|${tickCount}|${Math.floor(nowNow / 1000)}|${cursorKey ?? ""}|${viewingKey ?? ""}|${hint}`;
+                const key = `${w}|${tickCount}|${Math.floor(nowNow / 1000)}`;
                 if (key === cacheKey) return cacheLines;
                 cacheKey = key;
-                const outRows: (number | undefined)[] = [];
-                cacheLines = buildWidgetLines(
-                  { ...cur, selection: { cursorKey, viewingKey }, hint },
-                  theme,
-                  w,
-                  nowNow,
-                  tickCount,
-                  outRows,
-                );
-                hitRows = outRows;
+                cacheLines = buildWidgetLines(cur, theme, w, nowNow, tickCount);
                 return cacheLines;
               },
-              handleMouse: (event: any) =>
-                interaction ? interaction.handleMouse(event, (y: number) => hitRows[y]) : undefined,
               invalidate: () => {
                 // Theme changed — re-register so the factory captures the new theme.
                 registered = false;
@@ -928,13 +847,11 @@ export default function (pi: ExtensionAPI): void {
 
   pi.on("session_start", (_event, ctx) => {
     if (!ctx.hasUI) return;
-    currentCtx = ctx;
     uiCtx = ctx.ui;
     cwd = ctx.cwd ?? process.cwd();
     registered = false;
     tui = undefined;
     lastVMs = undefined;
-    ensureInteraction();
     refresh();
   });
 
@@ -943,9 +860,6 @@ export default function (pi: ExtensionAPI): void {
     if (uiCtx && registered) {
       try { uiCtx.setWidget(WIDGET_KEY, undefined); } catch { /* ctx gone */ }
     }
-    try { interaction?.dispose(); } catch { /* ignore */ }
-    interaction = undefined;
-    currentCtx = undefined;
     registered = false;
     tui = undefined;
     uiCtx = undefined;
