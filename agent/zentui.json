@@ -115,7 +115,7 @@
     },
     "thinkingSteps": {
       "enabled": true,
-      "mode": "tree"
+      "mode": "rail"
     },
     "selectorBorders": {
       "enabled": true,
