@@ -60,7 +60,7 @@
         "+src/index.ts"
       ],
       "skills": [
-        "+skills/workflow-authoring/SKILL.md"
+        "-skills/workflow-authoring/SKILL.md"
       ]
     }
   ],
