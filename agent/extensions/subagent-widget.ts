@@ -221,13 +221,33 @@ function quote(s: unknown, max = 30): string {
   return t ? `"${t}"` : "";
 }
 
+function summarizeList(values: unknown[], max: number): string {
+  const strings = values.filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+  if (strings.length === 0) return "";
+  const first = oneLine(strings[0], max);
+  return strings.length > 1 ? `${first} +${strings.length - 1}` : first;
+}
+
 function compactArgs(args: any): string {
   if (!args || typeof args !== "object") return args == null ? "" : oneLine(args, 48);
   for (const key of ["query", "url", "pattern", "path", "prompt", "file", "command"]) {
     if (typeof args[key] === "string" && args[key]) return oneLine(args[key], 48);
   }
+  // Multi-value tools (web_search's `queries`, fetch_content's `urls`, …) would
+  // otherwise fall through to a raw JSON dump.
+  for (const key of ["queries", "urls", "paths", "files"]) {
+    const v = args[key];
+    if (Array.isArray(v)) {
+      const s = summarizeList(v, 40);
+      if (s) return s;
+    }
+  }
   for (const v of Object.values(args)) {
     if (typeof v === "string" && v) return oneLine(v, 48);
+    if (Array.isArray(v)) {
+      const s = summarizeList(v, 40);
+      if (s) return s;
+    }
   }
   try { return oneLine(JSON.stringify(args), 48); } catch { return ""; }
 }
@@ -259,6 +279,11 @@ export function describeToolCall(name: string, rawArgs: unknown, cwd: string): s
     }
     case "codemode":
       return `codemode · ${oneLine(a.code, 50) || "running script"}`;
+    case "web_search": {
+      const list = Array.isArray(a.queries) ? a.queries : a.query != null ? [a.query] : [];
+      const first = quote(list.find((q: unknown) => typeof q === "string" && q.trim()), 44);
+      return `web_search · ${first || "…"}${list.length > 1 ? ` +${list.length - 1}` : ""}`;
+    }
     default: {
       const summary = compactArgs(a);
       return summary ? `${name} · ${summary}` : name;
@@ -548,14 +573,19 @@ function tokenSegment(vm: AgentVM, theme: Theme): string {
   return s;
 }
 
-function statsLine(vm: AgentVM, theme: Theme, now: number): string {
+function statsSegments(vm: AgentVM, theme: Theme, now: number): string[] {
+  const end = vm.completedAt ?? now;
   const segs: string[] = [];
-  if (vm.turns != null) segs.push(theme.fg("dim", formatTurns(vm.turns, vm.maxTurns)));
-  if (vm.toolUses > 0) segs.push(theme.fg("dim", `${vm.toolUses} tool use${vm.toolUses === 1 ? "" : "s"}`));
-  if (vm.tokens > 0) segs.push(tokenSegment(vm, theme));
   if (vm.model) segs.push(theme.fg("dim", vm.model));
-  segs.push(theme.fg("dim", formatElapsed((now - vm.startedAt))));
-  return segs.join(theme.fg("dim", " · "));
+  if (vm.toolUses > 0) segs.push(theme.fg("dim", `${vm.toolUses} tool use${vm.toolUses === 1 ? "" : "s"}`));
+  if (vm.turns != null) segs.push(theme.fg("dim", formatTurns(vm.turns, vm.maxTurns)));
+  if (vm.tokens > 0) segs.push(tokenSegment(vm, theme));
+  segs.push(theme.fg("dim", formatElapsed(end - vm.startedAt)));
+  return segs;
+}
+
+function statsLine(vm: AgentVM, theme: Theme, now: number): string {
+  return statsSegments(vm, theme, now).join(theme.fg("dim", " · "));
 }
 
 function nameLine(vm: AgentVM, theme: Theme, now: number): string {
@@ -585,11 +615,7 @@ function finishedLineParts(vm: AgentVM, theme: Theme, now: number): { icon: stri
   }
   const lbl = modeLabel(vm.type);
   const modeTag = lbl ? ` ${theme.fg("dim", `(${lbl})`)}` : "";
-  const segs: string[] = [];
-  if (vm.turns != null) segs.push(theme.fg("dim", formatTurns(vm.turns, vm.maxTurns)));
-  if (vm.toolUses > 0) segs.push(theme.fg("dim", `${vm.toolUses} tool use${vm.toolUses === 1 ? "" : "s"}`));
-  if (vm.model) segs.push(theme.fg("dim", vm.model));
-  segs.push(theme.fg("dim", formatElapsed((vm.completedAt ?? now) - vm.startedAt)));
+  const segs = statsSegments(vm, theme, now);
   const name = theme.fg("dim", displayName(vm.type));
   const body = `${name}${modeTag}  ${theme.fg("dim", vm.description)} ${theme.fg("dim", "·")} ${segs.join(theme.fg("dim", " · "))}`;
   return { icon, body, statusText };
@@ -700,12 +726,19 @@ interface StatsCacheEntry {
   final: boolean;
 }
 
+interface TurnTracker {
+  session: unknown;
+  turns: number;
+  unsubscribe?: () => void;
+}
+
 // ---- extension ----
 
 export default function (pi: ExtensionAPI): void {
   const agents = new Map<string, AgentSnapshot>();
   const finishedSince = new Map<string, number>();
   const statsCache = new Map<string, StatsCacheEntry>();
+  const turnTrackers = new Map<string, TurnTracker>();
   const unsubs: (() => void)[] = [];
 
   let uiCtx: ExtensionContext["ui"] | undefined;
@@ -719,6 +752,38 @@ export default function (pi: ExtensionAPI): void {
 
   function registry(): any {
     return (globalThis as any)[MANAGER_KEY];
+  }
+
+  function stopTurnTracker(id: string): void {
+    const tracker = turnTrackers.get(id);
+    if (!tracker) return;
+    turnTrackers.delete(id);
+    try { tracker.unsubscribe?.(); } catch { /* session gone */ }
+  }
+
+  /**
+   * Count turns from the live session's `turn_end` events — the same signal
+   * pi-subagents uses for its `↻N` counter and for enforcing maxTurns.
+   * `getSessionStats().assistantMessages` is session-lifetime and keeps earlier
+   * runs of a resumed session, so it can drift from the enforced turn limit.
+   */
+  function turnTrackerFor(id: string, session: any): TurnTracker | undefined {
+    const existing = turnTrackers.get(id);
+    if (existing && existing.session === session) return existing;
+    if (existing) stopTurnTracker(id);
+    if (typeof session?.subscribe !== "function") return undefined;
+    const tracker: TurnTracker = { session, turns: 0 };
+    try {
+      const off = session.subscribe((event: any) => {
+        if (event?.type === "turn_end") tracker.turns++;
+      });
+      if (typeof off === "function") tracker.unsubscribe = off;
+      else if (off && typeof off.unsubscribe === "function") tracker.unsubscribe = () => off.unsubscribe();
+    } catch {
+      return undefined;
+    }
+    turnTrackers.set(id, tracker);
+    return tracker;
   }
 
   function collectVMs(now: number): VMs {
@@ -735,6 +800,7 @@ export default function (pi: ExtensionAPI): void {
         agents.delete(snap.id);
         finishedSince.delete(snap.id);
         statsCache.delete(snap.id);
+        stopTurnTracker(snap.id);
         continue;
       }
 
@@ -776,6 +842,13 @@ export default function (pi: ExtensionAPI): void {
       } else {
         statsCache.delete(snap.id);
       }
+      // Prefer the live turn_end count while the run is active (and preserve the
+      // final count after it settles); fall back to session stats when the
+      // session can't be observed.
+      if (session) {
+        const tracker = status === "running" ? turnTrackerFor(snap.id, session) : turnTrackers.get(snap.id);
+        if (tracker) turns = Math.max(1, tracker.turns);
+      }
       const u = rec?.lifetimeUsage;
       let tokens = u ? u.input + u.output + u.cacheWrite : 0;
       if (!u && snap.tokens?.total) tokens = snap.tokens.total;
@@ -803,7 +876,12 @@ export default function (pi: ExtensionAPI): void {
       else {
         if (!finishedSince.has(snap.id)) finishedSince.set(snap.id, now);
         if (now - finishedSince.get(snap.id)! <= FINISHED_LINGER_MS) finished.push(vm);
-        else { agents.delete(snap.id); finishedSince.delete(snap.id); statsCache.delete(snap.id); }
+        else {
+          agents.delete(snap.id);
+          finishedSince.delete(snap.id);
+          statsCache.delete(snap.id);
+          stopTurnTracker(snap.id);
+        }
       }
     }
     const byStart = (a: AgentVM, b: AgentVM) => a.startedAt - b.startedAt;
@@ -899,6 +977,8 @@ export default function (pi: ExtensionAPI): void {
 
     const base = rec ?? prev;
     const status = payload.status ?? base?.status ?? "running";
+    // A fresh run of a resumed agent must start its own turn count.
+    if (status === "running" && prev?.status !== "running") stopTurnTracker(payload.id);
     agents.set(payload.id, {
       id: payload.id,
       type: sanitizeText(payload.type ?? base?.type ?? "general-purpose"),
@@ -945,6 +1025,7 @@ export default function (pi: ExtensionAPI): void {
     registered = false;
     tui = undefined;
     lastVMs = undefined;
+    for (const id of [...turnTrackers.keys()]) stopTurnTracker(id);
     refresh();
   });
 
@@ -961,6 +1042,7 @@ export default function (pi: ExtensionAPI): void {
     agents.clear();
     finishedSince.clear();
     statsCache.clear();
+    for (const id of [...turnTrackers.keys()]) stopTurnTracker(id);
     for (const u of unsubs.splice(0)) {
       try { u(); } catch { /* ignore */ }
     }
