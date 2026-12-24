@@ -17,7 +17,8 @@
   "enabledModels": [
     "openai-codex/gpt-6.3-astra",
     "openai-codex/gpt-6-luna",
-    "ollama-cloud/deepseek-v4.1-flash:1214"
+    "ollama-cloud/deepseek-v4.1-flash:1214",
+    "openai-codex/gpt-6.2-sol"
   ],
   "extensionChangelogVersions": {
     "{\"source\":\"npm:@normful/pi-auto-name\",\"scope\":\"user\"}": "2.1.0",
@@ -80,7 +81,8 @@
   "modelThinkingLevels": {
     "openai-codex/gpt-6.3-astra": "low",
     "openai-codex/gpt-6-luna": "high",
-    "ollama-cloud/deepseek-v4.1-flash:1214": "max"
+    "ollama-cloud/deepseek-v4.1-flash:1214": "max",
+    "openai-codex/gpt-6-sol": "high"
   },
   "notices": {
     "cacheWarming": true,
