@@ -951,7 +951,14 @@ export default function (pi: ExtensionAPI): void {
       const hasLive = vms.running.length > 0 || vms.queued.length > 0;
       timer = setTimeout(() => {
         timer = undefined;
-        refresh();
+        // Timer callbacks are outside Pi's extension error boundary: an exception
+        // here would be uncaught and could take down the whole process. Swallow
+        // transient UI/session races (the next event restarts the cadence).
+        try {
+          refresh();
+        } catch {
+          /* session/UI raced with teardown; stop until the next explicit refresh */
+        }
       }, hasLive ? TICK_MS : FINISHED_TICK_MS);
     } finally {
       refreshing = false;
