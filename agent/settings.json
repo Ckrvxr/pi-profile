@@ -10,7 +10,11 @@
     "read",
     "bash",
     "edit",
-    "write"
+    "write",
+    "grep",
+    "find",
+    "ls",
+    "codemode"
   ],
   "deviceId": "9c891ef9-52d2-4a16-9a4e-3d3ee15a86de",
   "editorPaddingX": 0,
@@ -22,7 +26,6 @@
   ],
   "extensionChangelogVersions": {
     "{\"source\":\"npm:@normful/pi-auto-name\",\"scope\":\"user\"}": "2.1.0",
-    "{\"source\":\"npm:@tintinweb/pi-subagents\",\"scope\":\"user\"}": "0.27.0",
     "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.49.0",
     "{\"source\":\"npm:pi-context-view\",\"scope\":\"user\"}": "0.10.0"
   },
@@ -55,15 +58,6 @@
       "source": "npm:pi-zentui"
     },
     "npm:pi-bash-highlight",
-    {
-      "source": "npm:@tintinweb/pi-subagents",
-      "extensions": [
-        "+src/index.ts"
-      ],
-      "skills": [
-        "-skills/workflow-authoring/SKILL.md"
-      ]
-    },
     "npm:pi-context-view"
   ],
   "retry": {
