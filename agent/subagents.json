@@ -1,5 +1,6 @@
 {
   "reportUsage": true,
   "widgetMode": "off",
-  "workflowsEnabled": false
+  "workflowsEnabled": false,
+  "fallbackSubagent": "none"
 }
