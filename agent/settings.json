@@ -26,16 +26,16 @@
     "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.49.0",
     "{\"source\":\"npm:pi-ollama-cloud\",\"scope\":\"user\"}": "0.13.1",
     "{\"source\":\"npm:pi-context-view\",\"scope\":\"user\"}": "0.10.0",
-    "{\"source\":\"npm:pi-codex-goal\",\"scope\":\"user\"}": "0.7.26"
+    "{\"source\":\"npm:pi-codex-goal\",\"scope\":\"user\"}": "0.7.28"
   },
   "extensions": [
     "-builtin:llama.cpp"
   ],
   "hideThinkingBlock": false,
   "images": {
-    "autoResize": false
+    "autoResize": true
   },
-  "lastChangelogVersion": "1.11.0",
+  "lastChangelogVersion": "1.12.0",
   "markdown": {
     "mermaid": "final"
   },
