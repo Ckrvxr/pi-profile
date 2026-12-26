@@ -26,11 +26,11 @@
 - 学术搜索优先使用 paper-search mcp
 - 地点(周边)查询、距离测算、路线规划、天气查询使用 amap mcp
 - 环境中已经有以下常见软件，请优先使用他们：
-  - 文件：rg、fd、file、7zip、clamav
+  - 文件：rg、fd、file、7z、clamav
   - 数据处理：jq、yq
-  - 多媒体：ffmpeg、imagemagick、yt-dlp、mediainfo
-  - 网络：curl、aria2(c)、iperf3、wireshark
-  - 开发：go-task、clang、lldb、llvm、cmake、hyperfine、tmux
+  - 多媒体：ffmpeg、magick、yt-dlp、mediainfo
+  - 网络：curl、xh、aria2(c)、iperf3、tshark、nmap
+  - 开发：go-task、clang、lldb、cmake、hyperfine、tmux
 - 其他工具优先使用 npx(nodejs) 或 uvx(python)，要善用它们的生态
 - 在 windows 中
   - 请优先使用 bash 而非 powershell

@@ -5,8 +5,18 @@
   "firecrawlApiKey": "$FIRECRAWL_API_KEY",
   "parallelApiKey": "$PARALLEL_API_KEY",
   "exaApiKey": "$EXA_API_KEY",
+  "deepseekApiKey": "$DEEPSEEK_API_KEY",
+  "keenableApiKey": "$KEENABLE_API_KEY",
+  "fetchRouting": {
+    "providers": ["http", "firecrawl", "exa", "deepseek"],
+    "allowRemoteHostedProviders": true
+  },
+  "fetch": {
+    "answerProvider": "ollama-cloud",
+    "answerModel": "deepseek-v4.1-flash:1214"
+  },
   "searchRouting": {
-    "providers": ["openai", "parallel", "firecrawl", "exa"],
+    "providers": ["parallel", "keenable", "firecrawl", "exa", "openai", "deepseek"],
     "fallbackOn": [
       "transient",
       "quota",
