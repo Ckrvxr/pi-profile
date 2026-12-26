@@ -31,9 +31,6 @@ const MAX_WIDGET_LINES = 12;
 type Theme = {
   fg(color: string, text: string): string;
   bold(text: string): string;
-  style?(text: string, options: { fg?: any }): string;
-  colors?: Record<string, any>;
-  appearance?: "light" | "dark";
 };
 
 interface AgentSnapshot {
@@ -331,12 +328,6 @@ export function describeLiveActivity(rec: any, cwd: string): Activity {
 
 /** Width of everything before the activity content on a running row (gutter + connector + indent + ⎿). */
 const ACTIVITY_PREFIX_CELLS = 10;
-/** Cells at the left edge of a clipped thinking window that fade toward the background. */
-const THINKING_FADE_CELLS = 16;
-/** Cells at the right edge where newly streamed characters are scrambled and decode over ticks. */
-const THINKING_DECODE_CELLS = 16;
-/** All single-cell (half-width) glyphs used for the decode scramble. */
-const MIX_HALF = "ɐɑɒɔəɘɛɜɞɟɢɦɨɪɭɯɴɵɸɹɻɽʀʁʂʃʈʉʊʋʌʍʎʏʐʑʔʕʘｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789#%&@$?*!<>{}[]=+~^";
 
 type GlyphUnit = { text: string; width: number };
 
@@ -355,17 +346,12 @@ function splitUnits(flat: string): GlyphUnit[] {
   return units;
 }
 
-/**
- * Take only the tail of `text` as flattened glyph units that fits in `maxWidth`
- * cells, without processing the whole string. `overflowCells` is how many cells
- * were dropped from the left (at least up to maxWidth + THINKING_FADE_CELLS).
- */
-function tailUnits(text: string, maxWidth: number): { units: GlyphUnit[]; clipped: boolean; overflowCells: number } {
-  if (maxWidth <= 0) return { units: [], clipped: text.length > 0, overflowCells: 0 };
+/** Take the newest flattened glyphs that fit, starting at the tail for long streams. */
+function tailUnits(text: string, maxWidth: number): { units: GlyphUnit[]; clipped: boolean } {
+  if (maxWidth <= 0) return { units: [], clipped: text.length > 0 };
   let end = text.length;
   while (end > 0 && /\s/.test(text[end - 1])) end--;
-  if (end === 0) return { units: [], clipped: false, overflowCells: 0 };
-  const wanted = maxWidth + THINKING_FADE_CELLS;
+  if (end === 0) return { units: [], clipped: false };
   let chunkLen = Math.max(maxWidth * 4, 256);
   let start = Math.max(0, end - chunkLen);
   for (;;) {
@@ -380,145 +366,14 @@ function tailUnits(text: string, maxWidth: number): { units: GlyphUnit[]; clippe
     const all = splitUnits(chunk);
     let total = 0;
     for (const u of all) total += u.width;
-    if (total >= wanted || start === 0) {
+    if (total > maxWidth || start === 0) {
       let first = 0;
-      let overflowCells = 0;
-      while (first < all.length && total > maxWidth) {
-        const w = all[first].width;
-        total -= w;
-        overflowCells += w;
-        first++;
-      }
-      // A single unit wider than the window (only possible for tiny widths) is dropped.
-      while (first < all.length && all[first].width > maxWidth) {
-        overflowCells += all[first].width;
-        first++;
-      }
-      return {
-        units: all.slice(first),
-        clipped: start > 0 || overflowCells > 0,
-        overflowCells,
-      };
+      while (total > maxWidth) total -= all[first++].width;
+      return { units: all.slice(first), clipped: first > 0 };
     }
     start = Math.max(0, start - chunkLen);
     chunkLen *= 2;
   }
-}
-
-type Rgb = { r: number; g: number; b: number };
-
-function colorToRgb(value: any): Rgb | null {
-  if (!value) return null;
-  if (typeof value === "string") {
-    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);
-    if (!m) return null;
-    const d = m[1].length === 3 ? [...m[1]].map(c => c + c).join("") : m[1];
-    return { r: parseInt(d.slice(0, 2), 16), g: parseInt(d.slice(2, 4), 16), b: parseInt(d.slice(4, 6), 16) };
-  }
-  if (value.kind === "rgb") return { r: value.r, g: value.g, b: value.b };
-  return null;
-}
-
-function mixRgb(a: Rgb, b: Rgb, t: number): Rgb {
-  return {
-    r: Math.round(a.r + (b.r - a.r) * t),
-    g: Math.round(a.g + (b.g - a.g) * t),
-    b: Math.round(a.b + (b.b - a.b) * t),
-  };
-}
-
-function styleRgb(text: string, rgb: Rgb, theme: Theme): string {
-  if (typeof theme.style === "function") {
-    return theme.style(text, { fg: { kind: "rgb", r: rgb.r, g: rgb.g, b: rgb.b } });
-  }
-  return `\x1b[38;2;${rgb.r};${rgb.g};${rgb.b}m${text}\x1b[39m`;
-}
-
-function hashSeed(value: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < value.length; i++) {
-    h ^= value.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h | 0;
-}
-
-function hash01(a: number, b: number, seed = 0): number {
-  let h = 2166136261;
-  h = Math.imul(h ^ (a + 0x9e3779b9), 16777619);
-  h = Math.imul(h ^ (b + 0x85ebca6b), 16777619);
-  h = Math.imul(h ^ seed, 16777619);
-  h ^= h >>> 13;
-  h = Math.imul(h, 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-function smooth01(t: number): number {
-  t = t < 0 ? 0 : t > 1 ? 1 : t;
-  return t * t * (3 - 2 * t);
-}
-
-/**
- * Render a thinking text as a single-line window: the left 16 cells fade toward the
- * background once the text has overflowed the window (smoothly ramped in), and the
- * right 16 cells show half-width scrambled glyphs that decode as the text streams.
- * Newlines/whitespace are collapsed so the row never wraps.
- */
-export function renderThinkingWindow(text: string, width: number, theme: Theme, tick = 0, seed = 0): string {
-  if (width <= 0) return "";
-  const { units, clipped, overflowCells } = tailUnits(text, width);
-  if (units.length === 0) return "";
-
-  const totalWidth = units.reduce((sum, u) => sum + u.width, 0);
-  // Fade only kicks in once old characters are pushed out; ramps in over 16 overflowed cells.
-  const fadeStrength = clipped ? Math.min(1, overflowCells / THINKING_FADE_CELLS) : 0;
-
-  const colors: any = theme.colors;
-  const baseRgb = colorToRgb(colors?.muted ?? colors?.thinkingText ?? colors?.text);
-  const bgRgb = colorToRgb(colors?.background ?? colors?.bg)
-    ?? (theme.appearance === "dark" ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 });
-
-  const D = Math.min(THINKING_DECODE_CELLS, totalWidth);
-  let out = "";
-  let run = "";
-  const flush = () => { if (run) { out += theme.fg("muted", run); run = ""; } };
-
-  let cellPos = 0;
-  for (let j = 0; j < units.length; j++) {
-    const unit = units[j];
-    let glyph = unit.text;
-    const after = totalWidth - cellPos - unit.width;
-    let garbled = false;
-    if (after < D && unit.width === 1) {
-      const progress = (after + 0.5) / Math.max(1, D);
-      const p = 0.95 * Math.pow(1 - Math.min(1, progress), 1.45);
-      if (hash01(j, tick, seed) < p) {
-        glyph = MIX_HALF[Math.floor(hash01(j + 1000, tick + 53, seed ^ 0x5bd1e995) * MIX_HALF.length)]!;
-        garbled = true;
-      }
-    }
-    let alpha = 1;
-    if (fadeStrength > 0 && cellPos < THINKING_FADE_CELLS) {
-      const t = smooth01((cellPos + 1) / THINKING_FADE_CELLS);
-      alpha = 1 - fadeStrength * (1 - t);
-    }
-    if (alpha < 0.05) {
-      flush();
-      out += " ".repeat(unit.width);
-    } else if (alpha < 0.999) {
-      flush();
-      if (baseRgb) out += styleRgb(glyph, mixRgb(bgRgb, baseRgb, alpha), theme);
-      else out += theme.fg(alpha > 0.5 ? "muted" : "dim", glyph);
-    } else if (garbled) {
-      flush();
-      out += theme.fg("muted", glyph);
-    } else {
-      run += glyph;
-    }
-    cellPos += unit.width;
-  }
-  flush();
-  return out;
 }
 
 /** Plain streaming text: keep the newest tail, clipped to `width` cells with an ellipsis. */
@@ -540,12 +395,12 @@ function renderTailText(text: string, width: number, theme: Theme): string {
 }
 
 /** Render an activity line body for the given available width (cells after the tree prefix). */
-export function renderActivity(act: Activity | undefined, availWidth: number, theme: Theme, tick = 0, seed = 0): string {
+export function renderActivity(act: Activity | undefined, availWidth: number, theme: Theme): string {
   if (!act || act.kind === "idle") return theme.fg("dim", "thinking…");
   if (act.kind === "thinking") {
     const label = "thinking · ";
-    const win = availWidth > label.length ? availWidth - label.length : 1;
-    return theme.fg("dim", label) + renderThinkingWindow(act.text, win, theme, tick, seed);
+    const tail = renderTailText(act.text, availWidth - label.length, theme);
+    return tail ? theme.fg("dim", label) + tail : theme.fg("dim", fitLine("thinking…", availWidth));
   }
   if (act.kind === "text") return renderTailText(act.text, availWidth, theme);
   return theme.fg("dim", act.text ?? "");
@@ -646,13 +501,11 @@ export function buildWidgetLines(
   const items: Item[] = [];
 
   for (const vm of running) {
-    // Give each row its own decode seed so concurrent agents don't scramble in lockstep.
-    const seed = hashSeed(vm.id);
     items.push({
       kind: "running",
       lines: [
         `${theme.fg("accent", frame)} ${nameLine(vm, theme, now)}`,
-        `  ⎿  ${renderActivity(vm.activity, Math.max(8, width - ACTIVITY_PREFIX_CELLS), theme, frameIdx, seed)}`,
+        `  ⎿  ${renderActivity(vm.activity, Math.max(8, width - ACTIVITY_PREFIX_CELLS), theme)}`,
       ],
     });
   }
@@ -761,6 +614,46 @@ export default function (pi: ExtensionAPI): void {
     try { tracker.unsubscribe?.(); } catch { /* session gone */ }
   }
 
+  /** Drop all per-agent state once the agent no longer belongs on the widget. */
+  function dropAgent(id: string): void {
+    agents.delete(id);
+    finishedSince.delete(id);
+    statsCache.delete(id);
+    stopTurnTracker(id);
+  }
+
+  /**
+   * Read cached session stats for one agent. getSessionStats() walks every
+   * session entry, so refresh at most once per STATS_TTL_MS while running,
+   * invalidate on usage events, and freeze once the agent has settled.
+   */
+  function readSessionStats(
+    id: string,
+    session: any,
+    status: string,
+    now: number,
+  ): { turns: number | undefined; percent: number | null } {
+    const cached = statsCache.get(id);
+    const isFinal = status !== "running" && status !== "queued";
+    if (
+      cached &&
+      cached.session === session &&
+      cached.status === status &&
+      (cached.final || now - cached.at < STATS_TTL_MS)
+    ) {
+      return { turns: cached.turns, percent: cached.percent };
+    }
+    let turns: number | undefined;
+    let percent: number | null = null;
+    try {
+      const st = session.getSessionStats();
+      turns = typeof st?.assistantMessages === "number" ? st.assistantMessages : undefined;
+      percent = st?.contextUsage?.percent ?? null;
+    } catch { /* session gone */ }
+    statsCache.set(id, { session, status, turns, percent, at: now, final: isFinal });
+    return { turns, percent };
+  }
+
   /**
    * Count turns from the live session's `turn_end` events — the same signal
    * pi-subagents uses for its `↻N` counter and for enforcing maxTurns.
@@ -797,10 +690,7 @@ export default function (pi: ExtensionAPI): void {
       // Background-only surface: a foreground run has its inline result at the Agent call.
       // Drop it from the snapshot map too, otherwise every foreground run leaks an entry.
       if ((rec?.isBackground ?? snap.isBackground) === false) {
-        agents.delete(snap.id);
-        finishedSince.delete(snap.id);
-        statsCache.delete(snap.id);
-        stopTurnTracker(snap.id);
+        dropAgent(snap.id);
         continue;
       }
 
@@ -818,27 +708,7 @@ export default function (pi: ExtensionAPI): void {
       const sm = session?.model;
       if (sm) model = sm.id || sm.name || undefined;
       if (session) {
-        // getSessionStats() walks every session entry, so cache it: refreshed at
-        // most once per STATS_TTL_MS while running, invalidated by usage events,
-        // and frozen once the agent has settled.
-        const cached = statsCache.get(snap.id);
-        const isFinal = status !== "running" && status !== "queued";
-        if (
-          cached &&
-          cached.session === session &&
-          cached.status === status &&
-          (cached.final || now - cached.at < STATS_TTL_MS)
-        ) {
-          turns = cached.turns;
-          percent = cached.percent;
-        } else {
-          try {
-            const st = session.getSessionStats();
-            turns = typeof st?.assistantMessages === "number" ? st.assistantMessages : undefined;
-            percent = st?.contextUsage?.percent ?? null;
-          } catch { /* session gone */ }
-          statsCache.set(snap.id, { session, status, turns, percent, at: now, final: isFinal });
-        }
+        ({ turns, percent } = readSessionStats(snap.id, session, status, now));
       } else {
         statsCache.delete(snap.id);
       }
@@ -876,12 +746,7 @@ export default function (pi: ExtensionAPI): void {
       else {
         if (!finishedSince.has(snap.id)) finishedSince.set(snap.id, now);
         if (now - finishedSince.get(snap.id)! <= FINISHED_LINGER_MS) finished.push(vm);
-        else {
-          agents.delete(snap.id);
-          finishedSince.delete(snap.id);
-          statsCache.delete(snap.id);
-          stopTurnTracker(snap.id);
-        }
+        else dropAgent(snap.id);
       }
     }
     const byStart = (a: AgentVM, b: AgentVM) => a.startedAt - b.startedAt;
