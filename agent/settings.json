@@ -56,7 +56,8 @@
       ],
       "source": "npm:pi-zentui"
     },
-    "npm:pi-bash-highlight"
+    "npm:pi-bash-highlight",
+    "npm:@juicesharp/rpiv-advisor"
   ],
   "retry": {
     "enabled": true,
