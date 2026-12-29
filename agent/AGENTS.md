@@ -30,7 +30,7 @@
   - 数据处理：jq、yq
   - 多媒体：ffmpeg、magick、yt-dlp、mediainfo
   - 网络：curl、xh、aria2(c)、iperf3、tshark、nmap
-  - 开发：go-task、clang、lldb、cmake、hyperfine、tmux
+  - 开发：go-task、cmake、clang、llvm、lldb、radare2、hyperfine、tmux
 - 其他工具优先使用 npx(nodejs) 或 uvx(python)，要善用它们的生态
 - 在 windows 中
   - 请优先使用 bash 而非 powershell
