@@ -6,6 +6,7 @@
   - av1 > hevc > avc
   - flac ≈ wav > opus > m4a
   - png > avif ≈ jxl > webp > bmp > jpg
+- 下载网络资源后，请整理名称
 
 ## 二、数据安全
 
@@ -99,3 +100,7 @@ tmux capture-pane -p -t "$tmux_session_id"
 tmux kill-session -t "$tmux_session_id"
 # ...
 ```
+
+## 五、回复、报告、文档编写
+
+- 适当使用 STAR（Situation、Task、Action、Result）原则
