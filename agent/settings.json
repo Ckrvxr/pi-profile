@@ -26,8 +26,7 @@
   ],
   "extensionChangelogVersions": {
     "{\"source\":\"npm:@normful/pi-auto-name\",\"scope\":\"user\"}": "2.1.0",
-    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.49.0",
-    "{\"source\":\"npm:@juicesharp/rpiv-voice\",\"scope\":\"user\"}": "2.16.0"
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.49.0"
   },
   "extensions": [
     "-builtin:llama.cpp"
@@ -57,9 +56,7 @@
       ],
       "source": "npm:pi-zentui"
     },
-    "npm:pi-bash-highlight",
-    "npm:@juicesharp/rpiv-advisor",
-    "npm:@juicesharp/rpiv-voice"
+    "npm:pi-bash-highlight"
   ],
   "retry": {
     "enabled": true,
