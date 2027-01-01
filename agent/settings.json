@@ -73,9 +73,9 @@
   "tuiMode": "fullscreen",
   "modelThinkingLevels": {
     "openai-codex/gpt-6.3-astra": "low",
+    "openai-codex/gpt-6.2-sol": "high",
     "openai-codex/gpt-6-luna": "high",
-    "ollama-cloud/deepseek-v4.1-flash:1214": "max",
-    "openai-codex/gpt-6-sol": "high"
+    "ollama-cloud/deepseek-v4.1-flash:1214": "max"
   },
   "notices": {
     "cacheWarming": true,
